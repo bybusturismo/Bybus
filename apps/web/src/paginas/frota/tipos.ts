@@ -132,6 +132,8 @@ export interface Abastecimento {
   formaPagamento?: FormaPagamentoCombustivel | null;
   origem?: "MANUAL" | "APP" | "WHATSAPP";
   pagamento?: { id: string; situacao: "ABERTO" | "REALIZADO"; pagoEm: string | null; vencimento: string; comprovante: boolean } | null;
+  /** Pago sim/não: com conta no Financeiro, a baixa dela; sem conta, marcado na frota (03/12/2026). */
+  pago?: boolean;
 }
 /** Abastecimento pendente de conferência (foto pelo app ou WhatsApp). */
 export interface AbastecimentoPendente {

@@ -127,6 +127,19 @@ describe("abastecimento pela foto (app)", () => {
     expect(man.statusCode, man.body).toBe(201);
     const [l] = await db.select().from(finLancamentos).where(eq(finLancamentos.id, man.json().lancamentoId));
     expect(l).toMatchObject({ forma: "PIX", valorCentavos: 20000 });
+    // editar (03/12/2026): com conta, o pago é do Financeiro e o valor acompanha a conta em aberto
+    expect((await admin.req("PUT", `/api/frota/abastecimentos/${man.json().id}`, { pago: true })).json().codigo).toBe("PAGO_NO_FINANCEIRO");
+    const ed = await admin.req("PUT", `/api/frota/abastecimentos/${man.json().id}`, { valorCentavos: 21000, posto: "Posto Editado" });
+    expect(ed.statusCode, ed.body).toBe(200);
+    const [l2] = await db.select().from(finLancamentos).where(eq(finLancamentos.id, man.json().lancamentoId));
+    expect(l2!.valorCentavos).toBe(21000);
+    // sem conta: "Pago" sim/não marcado na frota, e a lista devolve o pago
+    const sem = await admin.req("POST", "/api/frota/abastecimentos", { veiculoId: v, data: hoje(), km: 100_500, litros: 20, valorCentavos: 13000 });
+    expect((await mot.req("PUT", `/api/frota/abastecimentos/${sem.json().id}`, { pago: true })).statusCode).toBe(403);
+    expect((await admin.req("PUT", `/api/frota/abastecimentos/${sem.json().id}`, { pago: true })).statusCode).toBe(200);
+    const lista = (await admin.req("GET", `/api/frota/abastecimentos?veiculoId=${v}`)).json().itens as Array<{ id: string; pago: boolean; posto: string | null }>;
+    expect(lista.find((x) => x.id === sem.json().id)?.pago).toBe(true);
+    expect(lista.find((x) => x.id === man.json().id)).toMatchObject({ pago: false, posto: "Posto Editado" });
     expect((await mot.req("POST", "/api/frota/abastecimentos/foto", { fotos: [{ nome: "x.exe", base64: Buffer.from("MZ...").toString("base64") }] })).json().codigo).toBe("ARQUIVO_TIPO");
     const vbc = await veiculo(admin, "ABT4D44", BC);
     expect((await mot.req("POST", "/api/frota/abastecimentos/foto", { veiculoId: vbc, fotos: [{ nome: "c.jpg", base64: JPG }] })).statusCode).toBe(404);

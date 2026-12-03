@@ -21,7 +21,7 @@ interface Resposta {
 const dec = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 /** Filtro e classificação por coluna, como no Excel (dono, 13/11/2026). */
-type ColunaAbast = "data" | "veiculo" | "servico" | "km" | "litros" | "valor" | "kml" | "posto";
+type ColunaAbast = "data" | "veiculo" | "servico" | "km" | "litros" | "valor" | "kml" | "posto" | "pagamento";
 const COLUNAS_ABAST: Record<ColunaAbast, DefinicaoColuna<Abastecimento>> = {
   data: { valor: (a) => formatarData(a.data), ordenar: (a) => a.data },
   veiculo: { valor: (a) => a.placa },
@@ -31,6 +31,8 @@ const COLUNAS_ABAST: Record<ColunaAbast, DefinicaoColuna<Abastecimento>> = {
   valor: { valor: (a) => formatarMoeda(a.valorCentavos), ordenar: (a) => a.valorCentavos },
   kml: { valor: (a) => (a.kml == null ? VAZIO : `${dec(a.kml)}${a.alerta ? (a.alerta === "ALTO" ? " · gasto alto" : " · conferir") : ""}`), ordenar: (a) => a.kml ?? -1 },
   posto: { valor: (a) => a.posto ?? VAZIO },
+  // filtro "Pago sim/não" (dono, 03/12/2026)
+  pagamento: { valor: (a) => (a.pago ? "Pago" : "Não pago") },
 };
 const NUMERO = { asc: "Do menor para o maior", desc: "Do maior para o menor" };
 
@@ -106,6 +108,7 @@ export function AbastecimentoPagina() {
   const [de, setDe] = useState(somarDias(hojeIso(), -90));
   const [ate, setAte] = useState(hojeIso());
   const [novo, setNovo] = useState(false);
+  const [editando, setEditando] = useState<Abastecimento | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const dados = useCarregar((sinal) => (podeVer ? api.get<Resposta>(`/api/frota/abastecimentos${qs({ veiculoId, de, ate })}`, sinal) : Promise.resolve({ itens: [], resumo: [] })), [veiculoId, de, ate, podeVer]);
@@ -181,7 +184,7 @@ export function AbastecimentoPagina() {
                   <CabecalhoFiltro coluna="valor" rotulo="Valor" linhas={r.itens} definicao={COLUNAS_ABAST.valor} estado={colunas} mudar={setColunas} className="frota-numero" textos={NUMERO} />
                   <CabecalhoFiltro coluna="kml" rotulo="km/l" linhas={r.itens} definicao={COLUNAS_ABAST.kml} estado={colunas} mudar={setColunas} className="frota-numero" textos={NUMERO} />
                   <CabecalhoFiltro coluna="posto" rotulo="Posto" linhas={r.itens} definicao={COLUNAS_ABAST.posto} estado={colunas} mudar={setColunas} />
-                  <th scope="col">Pagamento</th>
+                  <CabecalhoFiltro coluna="pagamento" rotulo="Pagamento" linhas={r.itens} definicao={COLUNAS_ABAST.pagamento} estado={colunas} mudar={setColunas} />
                   {podeEditar && <th><span className="visualmente-oculto">Ações</span></th>}
                 </tr></thead>
                 <tbody>
@@ -199,7 +202,10 @@ export function AbastecimentoPagina() {
                       </td>
                       <td>{a.posto ?? <span className="texto-fraco">—</span>}</td>
                       <td><SituacaoPagamento a={a} /></td>
-                      {podeEditar && <td><button type="button" className="botao botao--perigo botao--pequeno" onClick={() => void excluir(a)} aria-label={`Excluir abastecimento de ${formatarData(a.data)} de ${a.placa}`}>Excluir</button></td>}
+                      {podeEditar && <td><div className="fin-acoes">
+                        <button type="button" className="botao botao--secundario botao--pequeno" onClick={() => setEditando(a)} aria-label={`Editar abastecimento de ${formatarData(a.data)} de ${a.placa}`}>Editar</button>
+                        <button type="button" className="botao botao--perigo botao--pequeno" onClick={() => void excluir(a)} aria-label={`Excluir abastecimento de ${formatarData(a.data)} de ${a.placa}`}>Excluir</button>
+                      </div></td>}
                     </tr>
                   ))}
                 </tbody>
@@ -228,6 +234,14 @@ export function AbastecimentoPagina() {
           }}
         />
       )}
+      {editando && veiculos.dados && (
+        <FormEditarAbastecimento
+          a={editando}
+          veiculos={veiculos.dados}
+          aoFechar={() => setEditando(null)}
+          aoSalvo={async () => { notificar("Abastecimento alterado."); await dados.recarregar(); }}
+        />
+      )}
       {novo && veiculos.dados && (
         <FormAbastecimento
           veiculos={veiculos.dados}
@@ -243,9 +257,73 @@ export function AbastecimentoPagina() {
   );
 }
 
-/** Pagamento do abastecimento = a conta a pagar gerada no Financeiro (18/11/2026). */
+/** Editar um abastecimento já lançado, com "Pago" sim/não (dono, 03/12/2026). Com conta no Financeiro, o pago é a baixa de lá. */
+function FormEditarAbastecimento({ a, veiculos, aoFechar, aoSalvo }: { a: Abastecimento; veiculos: VeiculoChecklist[]; aoFechar: () => void; aoSalvo: () => Promise<void> }) {
+  const num = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2, useGrouping: false });
+  const [veiculoId, setVeiculoId] = useState(a.veiculoId);
+  const [data, setData] = useState(a.data);
+  const [km, setKm] = useState(String(a.km));
+  const [litros, setLitros] = useState(num(a.litros));
+  const [valor, setValor] = useState((a.valorCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }));
+  const [posto, setPosto] = useState(a.posto ?? "");
+  const [cheio, setCheio] = useState(a.tanqueCheio);
+  const [tipo, setTipo] = useState<TipoAbastecimento>(a.tipo ?? "COMBUSTIVEL");
+  const [pago, setPago] = useState(!!a.pago);
+  const temConta = !!a.lancamentoId;
+  const contaPaga = a.pagamento?.situacao === "REALIZADO";
+  const combustivel = tipo === "COMBUSTIVEL";
+  async function enviar() {
+    const k = numeroDeTexto(km);
+    const l = numeroDeTexto(litros, true);
+    const v = centavosDeTexto(valor);
+    if (k == null || Number.isNaN(k)) throw new Error("Informe o km do hodômetro.");
+    if (l == null || Number.isNaN(l) || l <= 0) throw new Error("Informe os litros (ex.: 45,5).");
+    if (v == null || Number.isNaN(v)) throw new Error("Informe o valor total em reais (ex.: 1.234,56).");
+    await api.put(`/api/frota/abastecimentos/${a.id}`, {
+      veiculoId, data, km: k, litros: l, ...(contaPaga ? {} : { valorCentavos: v }), posto: posto.trim() || null, tanqueCheio: combustivel ? cheio : false, tipo,
+      ...(temConta ? {} : { pago }),
+    });
+    await aoSalvo();
+  }
+  return (
+    <FormModal titulo={`Editar abastecimento · ${a.placa}`} aoFechar={aoFechar} aoEnviar={enviar}>
+      <div className="grade-campos">
+        <div className="campo">
+          <label htmlFor="fe-tipo">Serviço</label>
+          <select id="fe-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoAbastecimento)}>
+            {TIPOS_ABASTECIMENTO.map((t) => <option key={t} value={t}>{ROTULO_TIPO_ABASTECIMENTO[t]}</option>)}
+          </select>
+        </div>
+        <div className="campo"><label htmlFor="fe-veiculo">Veículo</label><SeletorVeiculo id="fe-veiculo" valor={veiculoId} aoMudar={setVeiculoId} veiculos={veiculos} /></div>
+        <div className="campo"><label htmlFor="fe-data">Data</label><input id="fe-data" type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
+        <div className="campo"><label htmlFor="fe-km">Km do hodômetro</label><input id="fe-km" inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} /></div>
+        <div className="campo"><label htmlFor="fe-litros">Litros</label><input id="fe-litros" inputMode="decimal" value={litros} onChange={(e) => setLitros(e.target.value)} /></div>
+        <div className="campo">
+          <label htmlFor="fe-valor">Valor total (R$)</label>
+          <input id="fe-valor" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} disabled={contaPaga} />
+          {contaPaga && <span className="campo__ajuda">A conta já foi paga no Financeiro: o valor não muda mais por aqui.</span>}
+        </div>
+        <div className="campo"><label htmlFor="fe-posto">Posto</label><input id="fe-posto" value={posto} maxLength={120} onChange={(e) => setPosto(e.target.value)} /></div>
+        <div className="campo">
+          <label htmlFor="fe-pago">Pago</label>
+          <select id="fe-pago" value={pago ? "sim" : "nao"} onChange={(e) => setPago(e.target.value === "sim")} disabled={temConta}>
+            <option value="nao">Não</option>
+            <option value="sim">Sim</option>
+          </select>
+          {temConta && <span className="campo__ajuda">Tem conta a pagar no Financeiro: o pagamento é marcado lá, na baixa (com o comprovante).</span>}
+        </div>
+      </div>
+      {combustivel && <label className="interruptor"><input type="checkbox" checked={cheio} onChange={(e) => setCheio(e.target.checked)} /> Completou o tanque (necessário para calcular km/l)</label>}
+    </FormModal>
+  );
+}
+
+/** Pagamento do abastecimento = a conta a pagar gerada no Financeiro (18/11/2026); sem conta, o "Pago" marcado na frota (03/12/2026). */
 function SituacaoPagamento({ a }: { a: Abastecimento }) {
-  if (!a.pagamento) return <span className="texto-fraco">{a.lancamentoId === undefined || !a.lancamentoId ? "Sem conta" : "—"}</span>;
+  if (!a.pagamento) {
+    if (a.pago) return <span className="etiqueta etiqueta--sucesso">Pago</span>;
+    return <span className="texto-fraco">{a.lancamentoId === undefined || !a.lancamentoId ? "Não pago · sem conta" : "—"}</span>;
+  }
   if (a.pagamento.situacao === "REALIZADO") {
     return <>
       <span className="etiqueta etiqueta--sucesso">Pago em {formatarData(a.pagamento.pagoEm ?? a.pagamento.vencimento)}</span>

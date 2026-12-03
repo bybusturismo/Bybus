@@ -1,0 +1,1 @@
+ALTER TABLE "veiculos_abastecimentos" ADD COLUMN "pago" boolean DEFAULT false NOT NULL;

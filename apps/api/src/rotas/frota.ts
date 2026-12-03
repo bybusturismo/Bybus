@@ -453,7 +453,9 @@ export async function rotasFrota(app: FastifyInstance, { db, config, cofre }: Co
       .from(finLancamentos).where(inArray(finLancamentos.id, lancIds)) : [];
     const contaPor = new Map(contas.map((x) => [x.id, x]));
     const itens = lista.map((a) => ({ ...a, placa: rotulo.get(a.veiculoId)?.placa ?? "", apelido: rotulo.get(a.veiculoId)?.apelido ?? null,
-      pagamento: a.lancamentoId ? (contaPor.get(a.lancamentoId) ?? null) : null }));
+      pagamento: a.lancamentoId ? (contaPor.get(a.lancamentoId) ?? null) : null,
+      // pago: com conta no Financeiro, vale a baixa dela; sem conta, o "Pago" marcado na frota (03/12/2026)
+      pago: a.lancamentoId ? contaPor.get(a.lancamentoId)?.situacao === "REALIZADO" : a.pago }));
     const resumo = veics.map((v) => {
       const meus = filtrados.filter((a) => a.veiculoId === v.id);
       const kmls = meus.map((a) => a.kml).filter((x): x is number => x != null);
@@ -486,6 +488,47 @@ export async function rotasFrota(app: FastifyInstance, { db, config, cofre }: Co
     return calculado;
   });
 
+  /**
+   * Editar um abastecimento conferido (dono, 03/12/2026): dados do cupom e "Pago" sim/não. Com conta a pagar no Financeiro, o pago é a
+   * baixa dela (só o Financeiro marca, com o comprovante) e o valor acompanha a conta enquanto ela estiver em aberto.
+   */
+  app.put("/api/frota/abastecimentos/:id", gerenciar, async (req) => {
+    const u = req.usuario!;
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const c = z.object({
+      veiculoId: uuid.optional(), data: dataIso.optional(), km: z.number().int().min(0).max(5_000_000).optional(),
+      litros: z.number().positive().max(2000).optional(), valorCentavos: z.number().int().min(0).max(100_000_000).optional(),
+      posto: texto(120).nullish(), tanqueCheio: z.boolean().optional(), tipo: z.enum(TIPOS_ABASTECIMENTO).optional(), pago: z.boolean().optional(),
+    }).parse(req.body);
+    const [a] = await db.select().from(veiculosAbastecimentos).where(eq(veiculosAbastecimentos.id, id));
+    if (!a || a.situacao !== "CONFERIDO" || !a.veiculoId) throw naoEncontrado("Abastecimento");
+    await garantirVeiculo(db, u, a.veiculoId);
+    if (c.veiculoId && c.veiculoId !== a.veiculoId) await garantirVeiculo(db, u, c.veiculoId);
+    await db.transaction(async (tx) => {
+      if (a.lancamentoId) {
+        const [l] = await tx.select({ situacao: finLancamentos.situacao, valorCentavos: finLancamentos.valorCentavos }).from(finLancamentos).where(eq(finLancamentos.id, a.lancamentoId)).for("update");
+        if (l && c.pago !== undefined && c.pago !== (l.situacao === "REALIZADO")) {
+          throw new ErroHttp(409, "PAGO_NO_FINANCEIRO", "Este abastecimento tem conta a pagar no Financeiro: o pagamento é marcado lá, na baixa da conta (com o comprovante).");
+        }
+        if (l && c.valorCentavos !== undefined && c.valorCentavos !== l.valorCentavos) {
+          if (l.situacao === "REALIZADO") throw new ErroHttp(409, "CONTA_PAGA", "A conta deste abastecimento já foi paga no Financeiro: o valor não muda mais por aqui.");
+          await tx.update(finLancamentos).set({ valorCentavos: c.valorCentavos }).where(eq(finLancamentos.id, a.lancamentoId));
+        }
+      }
+      const { pago, posto, ...resto } = c;
+      const muda = Object.fromEntries(Object.entries(resto).filter(([, v]) => v !== undefined));
+      await tx.update(veiculosAbastecimentos).set({
+        ...muda, ...(posto !== undefined ? { posto: posto || null } : {}), ...(pago !== undefined && !a.lancamentoId ? { pago } : {}),
+      }).where(eq(veiculosAbastecimentos.id, id));
+    });
+    const veiculoId = c.veiculoId ?? a.veiculoId;
+    const todos = soConferidos(await db.select().from(veiculosAbastecimentos).where(and(eq(veiculosAbastecimentos.veiculoId, veiculoId), conferidoSql)));
+    const calculado = calcularAbastecimentos(todos).find((x) => x.id === id)!;
+    const antes: Record<string, unknown> = a;
+    const mudou = Object.keys(c).filter((k) => (c as Record<string, unknown>)[k] !== undefined && (c as Record<string, unknown>)[k] !== antes[k]);
+    await auditar(db, req, "VEICULO_ABASTECIMENTO_EDITADO", { tipo: "veiculo_abastecimento", id }, { campos: mudou, pago: c.pago });
+    return calculado;
+  });
 
   // ---------- Abastecimento pela foto do cupom (18/11/2026) ----------
   await rotasFrotaAbastecimentoFoto(app, { db, config, cofre }, { ler: umaDe("frota:ver", "frota:checklist"), lancar: umaDe("frota:gerenciar", "frota:checklist"), gerenciar });

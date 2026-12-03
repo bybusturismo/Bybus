@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { corpoEnviado, FLN, renderizar, sessaoFicticia, simularApi } from "../../teste/ajuda";
 import { AbastecimentoPagina } from "./Abastecimento";
 import type { Abastecimento, AbastecimentoPendente } from "./tipos";
@@ -65,5 +65,35 @@ describe("Abastecimento pela foto do cupom", () => {
     await u.click(d.getByRole("button", { name: "Conferir" }));
     await screen.findByRole("region", { name: /Pendentes/ });
     expect(corpoEnviado(spy, "POST", "/api/frota/abastecimentos/p1/conferir")).toMatchObject({ veiculoId: "v1", km: 120_450, litros: 45.5, valorCentavos: 31245, formaPagamento: "FATURADO", gerarConta: true, tanqueCheio: true });
+  });
+
+  it("editar um abastecimento sem conta: Pago sim/não e filtro da coluna Pagamento (03/12/2026)", async () => {
+    const semConta: Abastecimento = { ...conferido, id: "a2", km: 120_100, lancamentoId: null, pagamento: null, pago: false, posto: "Posto Dois" };
+    const spy = simularApi({
+      "GET /api/frota/checklist/veiculos": veiculos,
+      "GET /api/frota/abastecimentos/pendentes": { iaLigada: true, itens: [] },
+      "GET /api/frota/pagamento-combustivel": {},
+      "GET /api/frota/abastecimentos": { itens: [{ ...conferido, pago: true }, semConta], resumo: [] },
+      "PUT /api/frota/abastecimentos/a2": { ...semConta, pago: true },
+    });
+    renderizar(<AbastecimentoPagina />, { sessao: gerente });
+    const u = userEvent.setup();
+    expect(await screen.findByText("Não pago · sem conta")).toBeInTheDocument();
+    // com conta no Financeiro, o Pago fica travado
+    await u.click(screen.getAllByRole("button", { name: "Editar abastecimento de 17/11/2026 de ABC1D23" })[0]!);
+    let d = within(await screen.findByRole("dialog"));
+    expect(d.getByLabelText("Pago")).toBeDisabled();
+    expect(d.getByLabelText("Valor total (R$)")).toBeDisabled();
+    await u.click(d.getByRole("button", { name: /Cancelar/ }));
+    // sem conta: marca Pago = Sim
+    const botoes = screen.getAllByRole("button", { name: "Editar abastecimento de 17/11/2026 de ABC1D23" });
+    await u.click(botoes[1]!);
+    d = within(await screen.findByRole("dialog"));
+    await u.selectOptions(d.getByLabelText("Pago"), "sim");
+    await u.click(d.getByRole("button", { name: /Salvar/ }));
+    await vi.waitFor(() => expect(corpoEnviado(spy, "PUT", "/api/frota/abastecimentos/a2")).toMatchObject({ pago: true, km: 120_100, litros: 40, valorCentavos: 28_000, posto: "Posto Dois" }));
+    // filtro da coluna Pagamento
+    await u.click(screen.getByRole("button", { name: /Pagamento/ }));
+    expect(await screen.findByRole("checkbox", { name: "Não pago" })).toBeInTheDocument();
   });
 });

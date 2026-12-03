@@ -113,6 +113,8 @@ export const veiculosAbastecimentos = pgTable("veiculos_abastecimentos", {
   formaPagamento: text(),
   /** Conta a pagar gerada no Financeiro ao conferir (o pagamento é a baixa dela, com o comprovante). */
   lancamentoId: uuid().references(() => finLancamentos.id, { onDelete: "set null" }),
+  /** Pago (sim/não) marcado na própria frota, para abastecimento sem conta no Financeiro (dono, 03/12/2026). Com conta, vale a baixa dela. */
+  pago: boolean().notNull().default(false),
   /** O que a IA leu das fotos (para conferir), sem as imagens. */
   leituraIa: jsonb().$type<Record<string, unknown>>(),
   observacao: text(),
