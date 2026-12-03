@@ -38,6 +38,18 @@ export const veiculosDocumentos = pgTable("veiculos_documentos", {
   criadoEm: agora(),
 }, (t) => [index("veiculos_documentos_veiculo_idx").on(t.veiculoId)]);
 
+/** Arquivos do documento do veículo (dono, 03/12/2026): o CRLV, a apólice do seguro, o laudo do extintor… Conteúdo cifrado. */
+export const veiculosDocumentosAnexos = pgTable("veiculos_documentos_anexos", {
+  id: uuid().primaryKey().defaultRandom(),
+  documentoId: uuid().notNull().references(() => veiculosDocumentos.id),
+  nomeArquivo: text().notNull(),
+  mime: text().notNull(),
+  tamanho: integer().notNull(),
+  dadosCifrados: text().notNull(),
+  enviadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+  criadoEm: agora(),
+}, (t) => [index("veiculos_documentos_anexos_doc_idx").on(t.documentoId)]);
+
 /** Plano de manutenção preventiva por km e/ou por tempo. `critico` = vencido bloqueia o veículo. */
 export const veiculosPlanos = pgTable("veiculos_planos", {
   id: uuid().primaryKey().defaultRandom(),

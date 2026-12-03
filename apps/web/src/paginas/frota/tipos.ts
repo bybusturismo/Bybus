@@ -64,6 +64,8 @@ export interface DocumentoVeiculo {
   observacao: string | null;
   situacao: SituacaoVencimento;
   dias: number;
+  /** Arquivos do documento (03/12/2026). */
+  anexos?: Array<{ id: string; nomeArquivo: string; tamanho: number }>;
 }
 
 export type SituacaoPlano = "EM_DIA" | "PROXIMA" | "VENCIDA" | "SEM_BASE";

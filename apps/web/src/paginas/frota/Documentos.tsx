@@ -5,9 +5,28 @@ import { Icone } from "../../componentes/Icone";
 import { useNotificar } from "../../componentes/Notificacoes";
 import { useSessao } from "../../sessao/Sessao";
 import { formatarData } from "../../util/formato";
+import { lerBase64 } from "../../util/foto";
 import { useCarregar } from "../../util/useCarregar";
 import { CabecalhoFrota, EtiquetaVencimento, FormModal, SeletorVeiculo, useVeiculos } from "./comum";
 import { ROTULO_TIPO_DOC, TIPOS_DOC_VEICULO, type DocumentoVeiculo, type SituacaoVencimento, type TipoDocVeiculo, type Veiculo } from "./tipos";
+
+const MAX_ARQUIVO = 15 * 1024 * 1024;
+const ACEITOS = ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx";
+
+/** Arquivos do documento (dono, 03/12/2026): o CRLV, a apólice, o laudo do extintor… */
+async function enviarArquivos(documentoId: string, arquivos: File[]) {
+  if (arquivos.some((f) => f.size > MAX_ARQUIVO)) throw new Error("Cada arquivo pode ter até 15 MB.");
+  for (const f of arquivos) await api.post(`/api/frota/documentos/${documentoId}/anexos`, { nome: f.name, base64: await lerBase64(f) });
+}
+
+function LinksArquivos({ d }: { d: DocumentoVeiculo }) {
+  if (!d.anexos?.length) return null;
+  return (
+    <div className="frota-anexos-lista">
+      {d.anexos.map((a) => <a key={a.id} href={`/api/frota/documentos/anexos/${a.id}`} target="_blank" rel="noopener noreferrer"><Icone nome="baixar" tamanho={14} /> {a.nomeArquivo}</a>)}
+    </div>
+  );
+}
 
 function FormDocumento({ doc, veiculos, aoFechar, aoSalvo }: { doc: DocumentoVeiculo | null; veiculos: Veiculo[]; aoFechar: () => void; aoSalvo: () => Promise<void> }) {
   const [veiculoId, setVeiculoId] = useState(doc?.veiculoId ?? veiculos[0]?.id ?? "");
@@ -16,12 +35,20 @@ function FormDocumento({ doc, veiculos, aoFechar, aoSalvo }: { doc: DocumentoVei
   const [numero, setNumero] = useState(doc?.numero ?? "");
   const [vencimento, setVencimento] = useState(doc?.vencimento ?? "");
   const [observacao, setObservacao] = useState(doc?.observacao ?? "");
+  const [arquivos, setArquivos] = useState<File[]>([]);
+  const [existentes, setExistentes] = useState(doc?.anexos ?? []);
+  async function remover(id: string) {
+    if (!window.confirm("Remover este arquivo do documento?")) return;
+    await api.delete(`/api/frota/documentos/anexos/${id}`);
+    setExistentes((l) => l.filter((a) => a.id !== id));
+  }
   async function enviar() {
     if (!veiculoId) throw new Error("Escolha o veículo.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) throw new Error("Informe a data de vencimento.");
     const corpo = { tipo, descricao: descricao.trim() || null, numero: numero.trim() || null, vencimento, observacao: observacao.trim() || null };
-    if (doc) await api.patch(`/api/frota/documentos/${doc.id}`, corpo);
-    else await api.post("/api/frota/documentos", { ...corpo, veiculoId });
+    if (arquivos.some((f) => f.size > MAX_ARQUIVO)) throw new Error("Cada arquivo pode ter até 15 MB.");
+    const salvo = doc ? await api.patch<{ id: string }>(`/api/frota/documentos/${doc.id}`, corpo) : await api.post<{ id: string }>("/api/frota/documentos", { ...corpo, veiculoId });
+    await enviarArquivos(doc?.id ?? salvo.id, arquivos);
     await aoSalvo();
   }
   return (
@@ -38,7 +65,22 @@ function FormDocumento({ doc, veiculos, aoFechar, aoSalvo }: { doc: DocumentoVei
         <div className="campo"><label htmlFor="fd-numero">Número / apólice</label><input id="fd-numero" value={numero} maxLength={60} onChange={(e) => setNumero(e.target.value)} /></div>
         <div className="campo campo--largo"><label htmlFor="fd-desc">Descrição</label><input id="fd-desc" value={descricao} maxLength={120} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Licença do City Tour de Florianópolis" /></div>
         <div className="campo campo--largo"><label htmlFor="fd-obs">Observação</label><input id="fd-obs" value={observacao} maxLength={300} onChange={(e) => setObservacao(e.target.value)} /></div>
+        <div className="campo campo--largo">
+          <label htmlFor="fd-arquivos">Adicionar arquivos</label>
+          <input id="fd-arquivos" type="file" multiple accept={ACEITOS} onChange={(e) => setArquivos([...(e.target.files ?? [])])} />
+          <span className="campo__ajuda">PDF, foto, Word ou Excel; até 15 MB cada. Pode escolher vários de uma vez.</span>
+        </div>
       </div>
+      {existentes.length > 0 && (
+        <ul className="frota-anexos-lista" aria-label="Arquivos já anexados">
+          {existentes.map((a) => (
+            <li key={a.id}>
+              <a href={`/api/frota/documentos/anexos/${a.id}`} target="_blank" rel="noopener noreferrer"><Icone nome="baixar" tamanho={14} /> {a.nomeArquivo}</a>{" "}
+              <button type="button" className="botao botao--link botao--pequeno" onClick={() => void remover(a.id)} aria-label={`Remover ${a.nomeArquivo}`}>Remover</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </FormModal>
   );
 }
@@ -55,6 +97,18 @@ export function DocumentosPagina() {
   const docs = useCarregar((sinal) => api.get<DocumentoVeiculo[]>(`/api/frota/documentos${qs({ situacao, veiculoId })}`, sinal), [situacao, veiculoId]);
   const lista = docs.dados ?? [];
   const vencidos = lista.filter((d) => d.situacao === "VENCIDO").length;
+
+  async function anexar(d: DocumentoVeiculo, lista: FileList | null) {
+    const arquivos = [...(lista ?? [])];
+    if (!arquivos.length) return;
+    try {
+      await enviarArquivos(d.id, arquivos);
+      notificar(arquivos.length > 1 ? `${arquivos.length} arquivos anexados.` : "Arquivo anexado.");
+      await docs.recarregar();
+    } catch (x) {
+      setErro(mensagemDeErro(x));
+    }
+  }
 
   async function excluir(d: DocumentoVeiculo) {
     if (!window.confirm(`Excluir ${d.descricao || ROTULO_TIPO_DOC[d.tipo]} de ${d.placa}?`)) return;
@@ -95,7 +149,7 @@ export function DocumentosPagina() {
         <div className="tabela-rolagem">
           <table className="tabela">
             <caption className="visualmente-oculto">Documentos dos veículos</caption>
-            <thead><tr><th>Veículo</th><th>Documento</th><th>Número</th><th>Vencimento</th><th>Situação</th>{podeEditar && <th><span className="visualmente-oculto">Ações</span></th>}</tr></thead>
+            <thead><tr><th>Veículo</th><th>Documento</th><th>Número</th><th>Vencimento</th><th>Situação</th><th>Arquivos</th>{podeEditar && <th><span className="visualmente-oculto">Ações</span></th>}</tr></thead>
             <tbody>
               {lista.map((d) => (
                 <tr key={d.id}>
@@ -104,6 +158,17 @@ export function DocumentosPagina() {
                   <td>{d.numero ?? <span className="texto-fraco">—</span>}</td>
                   <td className="sem-quebra">{formatarData(d.vencimento)}</td>
                   <td><EtiquetaVencimento situacao={d.situacao} dias={d.dias} /></td>
+                  <td>
+                    <LinksArquivos d={d} />
+                    {podeEditar && (
+                      <label className="botao botao--link botao--pequeno">
+                        <Icone nome="mais" tamanho={14} /> Adicionar arquivo
+                        <input type="file" multiple accept={ACEITOS} className="visualmente-oculto" aria-label={`Adicionar arquivo em ${ROTULO_TIPO_DOC[d.tipo]} de ${d.placa}`}
+                          onChange={(e) => { const l = e.target.files; void anexar(d, l).finally(() => { e.target.value = ""; }); }} />
+                      </label>
+                    )}
+                    {!podeEditar && !d.anexos?.length && <span className="texto-fraco">—</span>}
+                  </td>
                   {podeEditar && (
                     <td>
                       <span className="frota-acoes">

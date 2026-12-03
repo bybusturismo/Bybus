@@ -93,6 +93,23 @@ describe("Documentos", () => {
     await u.click(screen.getByRole("button", { name: "Salvar" }));
     expect(corpoEnviado(api, "POST", "/api/frota/documentos")).toMatchObject({ veiculoId: "v1", tipo: "LICENCA_MUNICIPAL", vencimento: "2027-03-15" });
   });
+
+  it("arquivos do documento (03/12/2026): mostra os anexados e adiciona pela linha da tabela", async () => {
+    const api = simularApi({
+      "GET /api/frota/veiculos": [veiculo()],
+      "GET /api/frota/documentos": [
+        { id: "d2", veiculoId: "v1", placa: "ABC1D23", apelido: "Amarelo", tipo: "SEGURO", descricao: "Apólice fictícia", numero: null, vencimento: "2027-04-20", observacao: null, situacao: "EM_DIA", dias: 140,
+          anexos: [{ id: "x1", nomeArquivo: "apolice.pdf", tamanho: 1000 }] },
+      ],
+      "POST /api/frota/documentos/d2/anexos": { id: "x2", nomeArquivo: "crlv.pdf", tamanho: 10 },
+    });
+    renderizar(<DocumentosPagina />, { sessao: gerenciar });
+    expect(await screen.findByRole("link", { name: /apolice\.pdf/ })).toHaveAttribute("href", "/api/frota/documentos/anexos/x1");
+    const u = userEvent.setup();
+    await u.upload(screen.getByLabelText("Adicionar arquivo em Seguro de ABC1D23"), new File(["%PDF-1.4"], "crlv.pdf", { type: "application/pdf" }));
+    await screen.findByText("Arquivo anexado.");
+    expect(corpoEnviado(api, "POST", "/api/frota/documentos/d2/anexos")).toMatchObject({ nome: "crlv.pdf" });
+  });
 });
 
 describe("Abastecimento: filtro por coluna (13/11/2026)", () => {

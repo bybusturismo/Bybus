@@ -11,7 +11,7 @@ import type { Contexto } from "../app.js";
 import type { Db } from "../db/cliente.js";
 import {
   checklistItens, finCategorias, finLancamentos, unidades, usuarios, veiculos, veiculosAbastecimentos, veiculosChecklists, veiculosDocumentos,
-  veiculosKm, veiculosOrdens, veiculosOrdensAnexos, veiculosPlanos,
+  veiculosDocumentosAnexos, veiculosKm, veiculosOrdens, veiculosOrdensAnexos, veiculosPlanos,
 } from "../db/schema.js";
 import { podeUnidade } from "../seguranca/escopo.js";
 import { rotasFrotaDiario } from "./frota-diario.js";
@@ -219,8 +219,11 @@ export async function rotasFrota(app: FastifyInstance, { db, config, cofre }: Co
       .innerJoin(veiculos, eq(veiculos.id, veiculosDocumentos.veiculoId))
       .where(inArray(veiculosDocumentos.veiculoId, ids)).orderBy(asc(veiculosDocumentos.vencimento));
     const hoje = hojeSp();
+    const anexos = linhas.length ? await db.select({ id: veiculosDocumentosAnexos.id, documentoId: veiculosDocumentosAnexos.documentoId, nomeArquivo: veiculosDocumentosAnexos.nomeArquivo, tamanho: veiculosDocumentosAnexos.tamanho })
+      .from(veiculosDocumentosAnexos).where(inArray(veiculosDocumentosAnexos.documentoId, linhas.map((l) => l.d.id))).orderBy(asc(veiculosDocumentosAnexos.criadoEm)) : [];
     return linhas
-      .map(({ d, placa, apelido }) => ({ ...d, placa, apelido, situacao: situacaoVencimento(d.vencimento, hoje), dias: diasEntre(hoje, d.vencimento) }))
+      .map(({ d, placa, apelido }) => ({ ...d, placa, apelido, situacao: situacaoVencimento(d.vencimento, hoje), dias: diasEntre(hoje, d.vencimento),
+        anexos: anexos.filter((a) => a.documentoId === d.id).map(({ documentoId: _d, ...a }) => a) }))
       .filter((d) => !q.situacao || d.situacao === q.situacao);
   });
 
@@ -249,8 +252,53 @@ export async function rotasFrota(app: FastifyInstance, { db, config, cofre }: Co
     const [atual] = await db.select().from(veiculosDocumentos).where(eq(veiculosDocumentos.id, id));
     if (!atual) throw naoEncontrado("Documento");
     await garantirVeiculo(db, req.usuario!, atual.veiculoId).catch(() => { throw naoEncontrado("Documento"); });
-    await db.delete(veiculosDocumentos).where(eq(veiculosDocumentos.id, id));
+    await db.transaction(async (tx) => {
+      await tx.delete(veiculosDocumentosAnexos).where(eq(veiculosDocumentosAnexos.documentoId, id));
+      await tx.delete(veiculosDocumentos).where(eq(veiculosDocumentos.id, id));
+    });
     await auditar(db, req, "VEICULO_DOCUMENTO_EXCLUIDO", { tipo: "veiculo_documento", id }, { veiculoId: atual.veiculoId, tipo: atual.tipo });
+    return { ok: true };
+  });
+
+  // ---------- Arquivos do documento (dono, 03/12/2026): CRLV, apólice, laudo… ----------
+  const documentoDoUsuario = async (u: UsuarioSessao, id: string) => {
+    const [d] = await db.select().from(veiculosDocumentos).where(eq(veiculosDocumentos.id, id));
+    if (!d) throw naoEncontrado("Documento");
+    await garantirVeiculo(db, u, d.veiculoId).catch(() => { throw naoEncontrado("Documento"); });
+    return d;
+  };
+  app.post("/api/frota/documentos/:id/anexos", { ...gerenciar, bodyLimit: 22 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const b = z.object({ nome: z.string().trim().min(1).max(160), base64: z.string().min(8) }).parse(req.body);
+    await documentoDoUsuario(req.usuario!, id);
+    const bytes = Buffer.from(b.base64, "base64");
+    if (bytes.length > DOCUMENTO_MAX_BYTES) throw new ErroHttp(400, "ARQUIVO_GRANDE", "O arquivo pode ter até 15 MB.");
+    const nome = b.nome.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+    const mime = tipoDocumentoEmpresa(bytes, nome);
+    if (!mime) throw new ErroHttp(400, "ARQUIVO_TIPO", "Envie PDF, JPG, PNG ou documento do Word/Excel.");
+    const [a] = await db.insert(veiculosDocumentosAnexos).values({ documentoId: id, nomeArquivo: nome, mime, tamanho: bytes.length, dadosCifrados: cofre.cifrar(bytes.toString("base64")), enviadoPor: req.usuario!.id }).returning({ id: veiculosDocumentosAnexos.id });
+    await auditar(db, req, "VEICULO_DOCUMENTO_ANEXO", { tipo: "veiculo_documento", id }, { anexoId: a!.id, tamanho: bytes.length });
+    reply.code(201);
+    return { id: a!.id, nomeArquivo: nome, tamanho: bytes.length };
+  });
+  app.get("/api/frota/documentos/anexos/:id", ver, async (req, reply) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const { baixar } = z.object({ baixar: z.string().optional() }).parse(req.query);
+    const [a] = await db.select().from(veiculosDocumentosAnexos).where(eq(veiculosDocumentosAnexos.id, id));
+    if (!a) throw naoEncontrado("Arquivo");
+    await documentoDoUsuario(req.usuario!, a.documentoId).catch(() => { throw naoEncontrado("Arquivo"); });
+    const bytes = Buffer.from(cofre.decifrar(a.dadosCifrados), "base64");
+    const exibir = !baixar && /^(application\/pdf|image\/(jpeg|png))$/.test(a.mime);
+    return reply.header("Content-Type", a.mime).header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff")
+      .header("Content-Disposition", `${exibir ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(a.nomeArquivo)}`).send(bytes);
+  });
+  app.delete("/api/frota/documentos/anexos/:id", gerenciar, async (req) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const [a] = await db.select({ documentoId: veiculosDocumentosAnexos.documentoId }).from(veiculosDocumentosAnexos).where(eq(veiculosDocumentosAnexos.id, id));
+    if (!a) throw naoEncontrado("Arquivo");
+    await documentoDoUsuario(req.usuario!, a.documentoId).catch(() => { throw naoEncontrado("Arquivo"); });
+    await db.delete(veiculosDocumentosAnexos).where(eq(veiculosDocumentosAnexos.id, id));
+    await auditar(db, req, "VEICULO_DOCUMENTO_ANEXO_EXCLUIDO", { tipo: "veiculo_documento", id: a.documentoId }, { anexoId: id });
     return { ok: true };
   });
 

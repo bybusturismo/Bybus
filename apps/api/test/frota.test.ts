@@ -107,6 +107,28 @@ describe("documentos e bloqueio", () => {
     const sup = await logado("supervisor@bybus.test");
     expect((await sup.req("GET", "/api/frota/veiculos/opcoes")).statusCode).toBe(200);
   });
+
+  it("arquivos do documento (03/12/2026): anexa, lista, abre, recusa tipo errado, remove e sai junto ao excluir o documento", async () => {
+    const admin = await logado("admin@bybus.test");
+    const v = await criarVeiculo(admin, "DOC2B22");
+    const d = (await admin.req("POST", "/api/frota/documentos", { veiculoId: v.id, tipo: "SEGURO", vencimento: somar(100) })).json() as { id: string };
+    const pdf = Buffer.from("%PDF-1.4\n% apólice fictícia\n%%EOF").toString("base64");
+    const up = await admin.req("POST", `/api/frota/documentos/${d.id}/anexos`, { nome: "apolice.pdf", base64: pdf });
+    expect(up.statusCode, up.body).toBe(201);
+    expect((await admin.req("POST", `/api/frota/documentos/${d.id}/anexos`, { nome: "x.exe", base64: Buffer.from("MZ......").toString("base64") })).json().codigo).toBe("ARQUIVO_TIPO");
+    const docs = (await admin.req("GET", `/api/frota/documentos?veiculoId=${v.id}`)).json() as Array<{ anexos: Array<{ id: string; nomeArquivo: string }> }>;
+    expect(docs[0]!.anexos.map((a) => a.nomeArquivo)).toEqual(["apolice.pdf"]);
+    const abre = await admin.req("GET", `/api/frota/documentos/anexos/${up.json().id}`);
+    expect(abre.statusCode).toBe(200);
+    expect(abre.headers["content-type"]).toBe("application/pdf");
+    // quem não gerencia a frota não anexa nem remove
+    const sup = await logado("supervisor@bybus.test");
+    expect((await sup.req("POST", `/api/frota/documentos/${d.id}/anexos`, { nome: "a.pdf", base64: pdf })).statusCode).toBe(403);
+    const up2 = (await admin.req("POST", `/api/frota/documentos/${d.id}/anexos`, { nome: "crlv.pdf", base64: pdf })).json() as { id: string };
+    expect((await admin.req("DELETE", `/api/frota/documentos/anexos/${up2.id}`)).statusCode).toBe(200);
+    expect((await admin.req("DELETE", `/api/frota/documentos/${d.id}`)).statusCode).toBe(200);
+    expect((await admin.req("GET", `/api/frota/documentos/anexos/${up.json().id}`)).statusCode).toBe(404);
+  });
 });
 
 describe("planos e ordens de manutenção", () => {
