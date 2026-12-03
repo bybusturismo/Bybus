@@ -363,7 +363,7 @@ function FormBaixa({ lancamento, contas, aoConcluir, aoCancelar, aoMudarAnexos }
   );
 }
 
-type Coluna = "vencimento" | "centro" | "descricao" | "categoria" | "valor" | "situacao";
+type Coluna = "vencimento" | "centro" | "descricao" | "fornecedor" | "categoria" | "valor" | "situacao";
 const valorMostrado = (l: LancamentoFin) => (l.situacao === "REALIZADO" ? (l.valorPagoCentavos ?? l.valorCentavos) : l.valorCentavos);
 /** Centro de custo em texto: praça · linha · veículo (placa ou trem). */
 export function textoCentro(l: LancamentoFin, praca: (id: string) => string): string {
@@ -456,6 +456,7 @@ export function Lancamentos({ tipo }: { tipo: TipoLancamento }) {
     vencimento: { valor: (l) => formatarData(l.vencimento), ordenar: (l) => l.vencimento },
     centro: { valor: (l) => textoCentro(l, (id) => nomePraca(unidades, id)) },
     descricao: { valor: (l) => l.descricao || VAZIO },
+    fornecedor: { valor: (l) => l.contraparte || VAZIO },
     categoria: { valor: (l) => l.categoriaNome || VAZIO },
     valor: { valor: (l) => formatarMoeda(valorMostrado(l)), ordenar: (l) => valorMostrado(l) },
     situacao: { valor: (l) => (l.situacao === "REALIZADO" ? rotulos.realizado : l.vencido ? "Vencida" : "Em aberto") },
@@ -611,6 +612,8 @@ export function Lancamentos({ tipo }: { tipo: TipoLancamento }) {
                 <CabecalhoFiltro coluna="vencimento" rotulo="Vencimento" linhas={d.itens} definicao={defs.vencimento} estado={colunas} mudar={setColunas} textos={{ asc: "Mais antigo primeiro", desc: "Mais recente primeiro" }} />
                 <CabecalhoFiltro coluna="centro" rotulo="Centro de custo" linhas={d.itens} definicao={defs.centro} estado={colunas} mudar={setColunas} />
                 <CabecalhoFiltro coluna="descricao" rotulo="Descrição" linhas={d.itens} definicao={defs.descricao} estado={colunas} mudar={setColunas} />
+                {/* Fornecedor em coluna própria, ao lado da descrição (dono, 03/12/2026) */}
+                <CabecalhoFiltro coluna="fornecedor" rotulo={tipo === "PAGAR" ? "Fornecedor" : "Cliente / canal"} linhas={d.itens} definicao={defs.fornecedor} estado={colunas} mudar={setColunas} />
                 <CabecalhoFiltro coluna="categoria" rotulo="Categoria" linhas={d.itens} definicao={defs.categoria} estado={colunas} mudar={setColunas} className="fin-esconder-celular" />
                 <CabecalhoFiltro coluna="valor" rotulo="Valor" linhas={d.itens} definicao={defs.valor} estado={colunas} mudar={setColunas} className="fin-valor" textos={{ asc: "Do menor para o maior", desc: "Do maior para o menor" }} />
                 <CabecalhoFiltro coluna="situacao" rotulo="Situação" linhas={d.itens} definicao={defs.situacao} estado={colunas} mudar={setColunas} />
@@ -628,7 +631,6 @@ export function Lancamentos({ tipo }: { tipo: TipoLancamento }) {
                   <td>
                     {l.descricao}
                     {l.recorrente && <span className="etiqueta etiqueta--neutra">recorrente</span>}
-                    {l.contraparte && <div className="texto-fraco">{l.contraparte}</div>}
                     {l.pixChave && l.situacao !== "REALIZADO" && <ChavePix chave={l.pixChave} />}
                     <LinksAnexos anexos={l.anexos ?? []} compacto />
                     {tipo === "PAGAR" && l.situacao === "REALIZADO" && !(l.anexos ?? []).some((a) => a.tipo === "COMPROVANTE") && (
@@ -644,6 +646,7 @@ export function Lancamentos({ tipo }: { tipo: TipoLancamento }) {
                       </div>
                     )}
                   </td>
+                  <td>{l.contraparte}</td>
                   <td className="fin-esconder-celular">{l.categoriaNome}</td>
                   <td className="fin-valor">
                     {formatarMoeda(l.situacao === "REALIZADO" ? (l.valorPagoCentavos ?? l.valorCentavos) : l.valorCentavos)}
@@ -672,12 +675,12 @@ export function Lancamentos({ tipo }: { tipo: TipoLancamento }) {
               <tr className="fin-total">
                 {filtrandoColunas ? (
                   <>
-                    <td colSpan={4}>{visiveis.length} de {d.itens.length} lançamento(s) no filtro das colunas</td>
+                    <td colSpan={5}>{visiveis.length} de {d.itens.length} lançamento(s) no filtro das colunas</td>
                     <td className="fin-valor" colSpan={podeEditar ? 3 : 2}>Soma {formatarMoeda(visiveis.reduce((a, l) => a + valorMostrado(l), 0))}</td>
                   </>
                 ) : (
                   <>
-                    <td colSpan={4}>{d.total} lançamento(s)</td>
+                    <td colSpan={5}>{d.total} lançamento(s)</td>
                     <td className="fin-valor" colSpan={podeEditar ? 3 : 2}>
                       Em aberto {formatarMoeda(d.somaAbertoCentavos)} · {rotulos.realizado} {formatarMoeda(d.somaRealizadoCentavos)}
                     </td>
