@@ -21,8 +21,8 @@ import { ErroHttp } from "../../seguranca/sessao.js";
 
 export const GRAPH_FACEBOOK = "https://graph.facebook.com";
 export const VERSAO_META = "v23.0"; // a confirmar
-/** Leitura da Página, do Instagram ligado e dos anúncios (só leitura). A CONFIRMAR: nomes atuais dos escopos. */
-export const ESCOPOS_META = ["pages_show_list", "pages_read_engagement", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management", "ads_read"];
+/** SÓ LEITURA (dono, 14/12/2026: a agência de tráfego usa as mesmas contas; nada pode ser alterado). Sem escopo de publicar, responder, gerenciar a empresa ou criar anúncio. A CONFIRMAR: nomes atuais dos escopos. */
+export const ESCOPOS_META = ["pages_show_list", "pages_read_engagement", "read_insights", "instagram_basic", "instagram_manage_insights", "ads_read"];
 const CHAVE_APP = "meta.app";
 const CHAVE_CONEXAO = "meta.conexao";
 
