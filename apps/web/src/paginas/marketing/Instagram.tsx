@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Link } from "react-router-dom";
 import { NOMES_DIA_SEMANA, type MelhoresHorarios } from "@bybus/core";
 import "../../estilos/visao-geral.css";
 import { api, mensagemDeErro } from "../../api/cliente";
@@ -33,7 +34,7 @@ const A = 170;
 const M = { e: 48, d: 8, t: 10, b: 24 };
 
 /** Linha diária em SVG à mão (mesmo estilo da Visão Geral): título, descrição e tabela equivalente. */
-function LinhaDiaria({ titulo, descricao, pontos, classe, rotuloSerie, ajustarEixo = false }: { titulo: string; descricao: string; pontos: Array<{ data: string; valor: number | null }>; classe: string; rotuloSerie: string; ajustarEixo?: boolean }) {
+export function LinhaDiaria({ titulo, descricao, pontos, classe, rotuloSerie, ajustarEixo = false }: { titulo: string; descricao: string; pontos: Array<{ data: string; valor: number | null }>; classe: string; rotuloSerie: string; ajustarEixo?: boolean }) {
   const id = useId();
   const validos = pontos.filter((p) => p.valor !== null) as Array<{ data: string; valor: number }>;
   if (validos.length === 0) return <p className="vg-vazio">Sem dados no período.</p>;
@@ -75,7 +76,7 @@ function LinhaDiaria({ titulo, descricao, pontos, classe, rotuloSerie, ajustarEi
   );
 }
 
-function MelhoresHorariosBloco({ m }: { m: MelhoresHorarios }) {
+export function MelhoresHorariosBloco({ m, formula = "curtidas + comentários + salvamentos + compartilhamentos" }: { m: MelhoresHorarios; formula?: string }) {
   if (m.porDiaSemana.length === 0) return <p className="vg-vazio">Ainda não há posts no período para comparar.</p>;
   const maxDia = Math.max(1, ...m.porDiaSemana.map((d) => d.engajamentoMedio));
   const maxHora = Math.max(1, ...m.porHora.map((h) => h.engajamentoMedio));
@@ -97,7 +98,7 @@ function MelhoresHorariosBloco({ m }: { m: MelhoresHorarios }) {
       </div>
       <p className="texto-fraco secao-cartoes__nota">
         {m.melhor ? <>Melhor combinação (com pelo menos 2 posts): <strong>{NOMES_DIA_SEMANA[m.melhor.dia]}, {String(m.melhor.hora).padStart(2, "0")}h</strong>, engajamento médio {formatarNumero(m.melhor.engajamentoMedio)}.</> : "Ainda não há posts suficientes na mesma combinação de dia e hora para indicar o melhor momento."}
-        {" "}Engajamento = curtidas + comentários + salvamentos + compartilhamentos.
+        {" "}Engajamento = {formula}.
       </p>
     </div>
   );
@@ -130,7 +131,7 @@ export function Instagram() {
       />
       {painel.carregando && !p ? <Carregando /> : painel.erro && !p ? <ErroCarga mensagem={painel.erro} tentarDeNovo={painel.recarregar} /> : p ? (
         <>
-          {!p.modo.conectado && <Aviso tipo="info" titulo="Instagram não conectado">Os números aparecem aqui depois que a conta for conectada. O passo a passo está em docs/produto/modulo-instagram.md.</Aviso>}
+          {!p.modo.conectado && <Aviso tipo="info" titulo="Instagram não conectado">Os números aparecem aqui depois que a conta for conectada. Para conectar, vá em <Link to="/marketing/facebook">Marketing → Facebook</Link> e clique em “Conectar com Facebook”: o Instagram ligado à Página entra junto.</Aviso>}
           {p.modo.conectado && p.modo.simulado && <Aviso tipo="atencao" titulo="Instagram em modo simulado">Fora da produção o sistema só lê o Instagram com INSTAGRAM_ENVIO_REAL=true.</Aviso>}
           {p.serie.length === 0 && p.ranking.length === 0 ? (
             <Vazio titulo="Ainda não há dados do Instagram neste período.">A leitura roda todo dia às 5h30 (ou use “Atualizar agora”).</Vazio>

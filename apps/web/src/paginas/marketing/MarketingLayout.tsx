@@ -7,6 +7,7 @@ const ABAS = [
   { para: "/marketing/campanhas", rotulo: "Campanhas" },
   { para: "/marketing/conteudo", rotulo: "Calendário de conteúdo" },
   { para: "/marketing/instagram", rotulo: "Instagram" },
+  { para: "/marketing/facebook", rotulo: "Facebook" },
   { para: "/marketing/banco-midias", rotulo: "Banco de mídias" },
   { para: "/marketing/avaliacoes", rotulo: "Avaliações" },
   { para: "/marketing/avaliacoes-online", rotulo: "Google e Tripadvisor" },

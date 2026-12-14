@@ -108,3 +108,26 @@ export const bancoMidias = pgTable("banco_midias", {
   criadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
   criadoEm: agora(),
 }, (t) => [index("banco_midias_criado_idx").on(t.criadoEm)]);
+
+/** Facebook (dono, 14/12/2026): números diários da Página (agregados; nenhum dado de pessoa). Um registro por dia (America/Sao_Paulo). */
+export const fbMetricasDia = pgTable("fb_metricas_dia", {
+  data: date({ mode: "string" }).primaryKey(),
+  seguidores: integer(),
+  /** Pessoas alcançadas no dia e engajamento com os posts — nomes das métricas a confirmar na doc da Meta. */
+  alcance: integer(),
+  engajamento: integer(),
+  atualizadoEm: agora(),
+});
+
+/** Posts da Página do Facebook com reações, comentários e compartilhamentos (atualizados a cada leitura). */
+export const fbPosts = pgTable("fb_posts", {
+  id: uuid().primaryKey().defaultRandom(),
+  idExterno: text().notNull(),
+  texto: text(),
+  link: text(),
+  publicadoEm: timestamp({ withTimezone: true }),
+  reacoes: integer(),
+  comentarios: integer(),
+  compartilhamentos: integer(),
+  atualizadoEm: agora(),
+}, (t) => [uniqueIndex("fb_posts_externo_uq").on(t.idExterno), index("fb_posts_data_idx").on(t.publicadoEm)]);

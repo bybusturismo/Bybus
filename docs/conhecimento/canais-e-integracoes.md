@@ -82,6 +82,7 @@ Escolha do dono (igual ao APP TOMA): Evolution API (WhatsApp Web, **não oficial
 
 ## Instagram (decisão do dono, 06/11/2026)
 Integração pela **API oficial da Meta**, "Instagram API com Instagram Login" (conta profissional da própria empresa: acesso padrão, sem revisão de aplicativo). Três usos: dados da conta no Marketing, responder Direct e comentários pela tela **Conversas** (junto do WhatsApp) e agendar posts no Calendário de conteúdo. Regra da Meta: Direct só pode ser respondido até 24 horas depois da última mensagem do cliente. Tudo nasce em **modo simulado** (sem token, nada sai); só fala com a Meta em produção ou com `INSTAGRAM_ENVIO_REAL=true`. Passo a passo, segurança e itens "a confirmar" em `docs/produto/modulo-instagram.md`.
+**Facebook (14/12/2026):** pedido do dono de analisar todo dia seguidores e posts que mais engajam no Instagram, TikTok e Facebook e sugerir estratégias de postagem e tráfego pago. Primeiro a Meta: botão "Conectar com Facebook" em Marketing > Facebook liga a Página e o Instagram ligado a ela (sem colar token). TikTok depois (precisa de revisão do app pelo TikTok). Sugestões de estratégia e leitura de anúncios (só leitura) ainda por fazer.
 
 ## WhatsApp: decisão final (dono, 09/11/2026)
 - **WhatsApp oficial da Meta** (Cloud API), com custo por mensagem aprovado pelo dono; a Evolution fica como reserva. ADR 0010.

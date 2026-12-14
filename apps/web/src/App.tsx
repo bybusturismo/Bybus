@@ -76,6 +76,7 @@ import { Canais } from "./paginas/marketing/Canais";
 import { Conteudo } from "./paginas/marketing/Conteudo";
 import { Origem } from "./paginas/marketing/Origem";
 import { Instagram } from "./paginas/marketing/Instagram";
+import { Facebook } from "./paginas/marketing/Facebook";
 import { BancoMidias } from "./paginas/marketing/BancoMidias";
 import { RetornoCampanhas } from "./paginas/marketing/Retorno";
 import { Mensagens } from "./paginas/marketing/Mensagens";
@@ -415,6 +416,14 @@ export function Rotas() {
           element={
             <Exige permissao="marketing:ver">
               <Instagram />
+            </Exige>
+          }
+        />
+        <Route
+          path="facebook"
+          element={
+            <Exige permissao="marketing:ver">
+              <Facebook />
             </Exige>
           }
         />

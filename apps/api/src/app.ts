@@ -17,6 +17,8 @@ import { rotasFinanceiro } from "./rotas/financeiro.js";
 import { rotasRastreio } from "./rotas/rastreio.js";
 import { rotasWhatsapp } from "./rotas/whatsapp.js";
 import { rotasInstagram } from "./rotas/instagram.js";
+import { rotasMeta } from "./rotas/meta.js";
+import { aplicarConexaoMeta } from "./servicos/meta/conexao.js";
 import { rotasWhatsappMeta } from "./rotas/whatsappMeta.js";
 import { rotasFichas } from "./rotas/fichas.js";
 import { rotasEsqueciSenha } from "./rotas/esqueciSenha.js";
@@ -168,7 +170,10 @@ export async function criarApp(config: Config): Promise<{ app: FastifyInstance; 
   await rotasFinanceiro(app, ctx);
   await rotasRastreio(app, ctx);
   await rotasWhatsapp(app, ctx);
+  // Facebook e Instagram conectados pela tela (14/12/2026): o token guardado no cofre entra na config antes das rotas.
+  await aplicarConexaoMeta(db, config, ctx.cofre).catch(() => {});
   await rotasInstagram(app, ctx);
+  await rotasMeta(app, ctx);
   await rotasWhatsappMeta(app, ctx);
   await rotasFichas(app, ctx);
   await rotasEsqueciSenha(app, ctx);
@@ -191,7 +196,7 @@ export async function criarApp(config: Config): Promise<{ app: FastifyInstance; 
   const pararFechamento = agendarFechamento(db, ctx.cofre, config, app.log);
   const pararIa = agendarAvaliacaoIa(db, config, app.log);
   const pararRastreio = agendarLimpezaRastreio(db, config, app.log);
-  const pararInstagram = agendarInstagram(db, config, app.log);
+  const pararInstagram = agendarInstagram(db, config, app.log, ctx.cofre);
   const pararMarketing = agendarMarketing(db, config, app.log);
   const pararTempo = agendarTempo(db, config, app.log);
 

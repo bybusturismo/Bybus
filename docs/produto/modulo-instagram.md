@@ -8,7 +8,19 @@ Pedido do dono: (1) trazer os dados do Instagram para o Marketing, (2) responder
 - **Simulado:** respostas e comentários ficam registrados como "simulada"; posts agendados viram "publicado (simulado)"; a leitura diária não roda e não inventa números.
 - LGPD: mensagens e comentários (texto, autor) ficam só no banco; nunca em log; a auditoria guarda só ids. A leitura real de métricas/posts também só acontece no modo real.
 
-## Passo a passo para o dono
+## Jeito mais fácil (14/12/2026): "Conectar com Facebook" pela tela
+Pedido do dono: integração do Facebook e do Instagram "da forma mais básica e fácil possível". Em **Marketing > Facebook**, quem gerencia o Marketing:
+1. **Passo 1 (uma vez):** em developers.facebook.com, cria um app do tipo **Empresa**, adiciona o produto **Login do Facebook** e cola em "URIs de redirecionamento do OAuth válidos" o endereço que a tela mostra (`https://<sistema>/api/marketing/meta/retorno`). Copia o **ID do app** e a **Chave secreta** (Configurações do app > Básico) para a tela e clica **Salvar e conferir** (o sistema confere o par na Meta; a chave fica cifrada no cofre, chave `meta.app`, e nunca volta à tela).
+2. **Passo 2:** clica **Conectar com Facebook**, entra com o Facebook que administra a Página da By Bus e marca a Página (e o Instagram). Com várias Páginas, a tela pede para escolher.
+- O sistema guarda o **token da Página** (não vence; cifrado, chave `meta.conexao`) e descobre o **Instagram profissional ligado à Página**, que passa a ser lido pela Página (graph.facebook.com) sem colar token nenhum. Se o servidor tiver `INSTAGRAM_TOKEN` no `.env` (script `ligar-instagram.sh`), o do servidor vale.
+- O app fica em **modo de desenvolvimento**: quem tem função no app (o próprio dono) autoriza sem revisão da Meta (a confirmar).
+- Escopos pedidos (a confirmar os nomes atuais): `pages_show_list`, `pages_read_engagement`, `read_insights`, `instagram_basic`, `instagram_manage_insights`, `business_management`, `ads_read` (este último para a futura leitura de anúncios, só leitura).
+- A volta do Facebook (`/api/marketing/meta/retorno`) é **rota sem login de propósito** (o cookie de sessão é SameSite=strict e não vem numa navegação do facebook.com). Revisão: aceita só `code`/`state`/`error`; quem pediu é identificado pelo `state` aleatório (24 bytes), de uso único, válido 10 minutos, criado por quem tem `marketing:gerenciar`; responde só redirecionamento com o nosso código de erro (nunca texto da Meta); limite de 20 chamadas por minuto.
+- **Marketing > Facebook:** seguidores da Página (com variação), alcance, posts, ranking por engajamento (reações + comentários + compartilhamentos) e melhores dias/horários. Tabelas `fb_metricas_dia` e `fb_posts` (migração 0066). Lido junto com o Instagram às 05:30 e no "Atualizar agora". Mesma trava: só lê de verdade em produção ou com `INSTAGRAM_ENVIO_REAL=true`.
+- A confirmar na documentação da Meta: versão `v23.0`, campos `followers_count`/`fan_count`, métricas `page_impressions_unique`/`page_post_engagements` (a Meta mudou métricas de Página em 2025) e se os caminhos do Instagram (`/{ig}/insights`, `/media`) valem iguais na graph.facebook.com.
+- Testes: `apps/api/test/meta.test.ts` (Meta falsa) e `apps/web/src/paginas/marketing/Facebook.test.tsx`. Nada testado contra a Meta de verdade.
+
+## Passo a passo para o dono (jeito antigo, por token no servidor)
 1. Transformar o Instagram da By Bus em **conta profissional** (Configurações > Tipo de conta). Conferir se está ligado a uma Página do Facebook não é necessário neste fluxo (a confirmar na doc).
 2. Criar uma **conta de desenvolvedor** em developers.facebook.com.
 3. Criar um **app** do tipo **Empresa** e adicionar o caso de uso/produto **Instagram** (API com login do Instagram), com mensagens e conteúdo.
