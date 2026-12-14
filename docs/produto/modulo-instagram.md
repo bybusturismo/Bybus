@@ -17,6 +17,7 @@ Pedido do dono: (1) trazer os dados do Instagram para o Marketing, (2) responder
 6. **Gerar o token** da conta (o painel entrega um token de longa duração; vale cerca de 60 dias e precisa ser renovado — renovação automática **não implementada**, a confirmar). Anotar também o **id da conta**.
 7. Colocar no servidor (arquivo `.env` de `implantacao/`, nunca no código): `INSTAGRAM_TOKEN`, `INSTAGRAM_CONTA_ID`, `INSTAGRAM_APP_SECRET` (segredo do app), `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` (um texto longo que você inventa, 16+ caracteres), `URL_PUBLICA` (https do sistema), opcionais `INSTAGRAM_API_VERSAO` (padrão `v23.0`, a confirmar) e `INSTAGRAM_GRAPH_URL`. Em produção o modo real liga sozinho.
 8. **Webhook** no painel da Meta: URL de retorno `https://<endereço do sistema>/api/webhooks/instagram`, token de verificação = `INSTAGRAM_WEBHOOK_VERIFY_TOKEN`; assinar os campos `messages` e `comments`. A Meta faz um GET de verificação; depois manda POST assinado.
+**Desde 14/12/2026 os passos 7 e 8 têm script:** no servidor, `bash /opt/bybus/implantacao/ligar-instagram.sh` pede o token sem mostrar, confere na Meta, descobre sozinho o número da conta (`user_id`) e o @, pede o segredo do app (opcional), cria o token de verificação do webhook, recria a API e agenda a **renovação automática do token** (vale 60 dias) todo dia 1º às 4h (`ligar-instagram.sh renovar`, registrado no log de atualização). No fim mostra a URL e o token para o webhook.
 9. Conferir na tela **Conversas** (aviso some) e em **Marketing > Instagram** ("Atualizar agora").
 
 ## O que faz
