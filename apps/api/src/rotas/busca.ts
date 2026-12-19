@@ -41,7 +41,7 @@ export async function rotasBusca(app: FastifyInstance, { db, config }: Contexto)
     if (pode(u, "pessoas:ver")) {
       tarefas.push(db.select({ nome: pessoas.nome, papeis: pessoas.papeis }).from(pessoas)
         .where(and(daPraca(pessoas.unidadeId), sql`${pessoas.ativo} and ${pessoas.nome} ilike ${padrao}`)).orderBy(pessoas.nome).limit(POR_GRUPO)
-        .then((l) => l.map((p) => ({ grupo: "Guias e equipe", titulo: p.nome, detalhe: p.papeis.map((x) => x.toLowerCase()).join(", ") || null, para: `/equipe?busca=${encodeURIComponent(p.nome)}` }))));
+        .then((l) => l.map((p) => ({ grupo: "Guias e colaboradores", titulo: p.nome, detalhe: p.papeis.map((x) => x.toLowerCase()).join(", ") || null, para: `/equipe?busca=${encodeURIComponent(p.nome)}` }))));
     }
     if (pode(u, "frota:ver")) {
       tarefas.push(db.select({ placa: veiculos.placa, apelido: veiculos.apelido, modelo: veiculos.modelo }).from(veiculos)

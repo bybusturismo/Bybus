@@ -61,7 +61,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { para: "/importar", rotulo: "Importar reservas", icone: "importar", area: "Reservas", permissao: "importacoes:executar", atalho: "i" },
   // Cadastros
   { para: "/passeios", rotulo: "Passeios e pontos", icone: "bilhete", area: "Cadastros", permissao: "produtos:gerenciar", atalho: "p" },
-  { para: "/equipe", rotulo: "Guias e equipe", icone: "cracha", area: "Cadastros", permissao: "pessoas:ver", atalho: "e" },
+  { para: "/equipe", rotulo: "Guias e colaboradores", icone: "cracha", area: "Cadastros", permissao: "pessoas:ver", atalho: "e" },
   { para: "/em-breve/passageiros", rotulo: "Passageiros e clientes", icone: "pessoas", area: "Cadastros", planejado: true },
   { para: "/em-breve/empresas", rotulo: "Empresas parceiras", icone: "predio", area: "Cadastros", planejado: true },
   // Financeiro

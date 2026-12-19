@@ -28,7 +28,7 @@ Pedido do dono: "é fundamental essa barra". A caixa **Buscar no sistema** fica 
   - **Reservas**, pelo titular, pelo passageiro, pelo código do canal ou pela referência. Abre a saída já filtrada;
   - **Grupos fechados**, pelo nome, pelo representante ou pela razão social;
   - **Orçamentos com rota**, pelo número ou pelo cliente;
-  - **Guias e equipe**, que abre a Equipe já filtrada;
+  - **Guias e colaboradores**, que abre a Equipe já filtrada;
   - **Veículos**, pela placa, pelo apelido ou pelo modelo;
   - **Afiliados**, pelo nome ou pelo código.
 - **Permissões:** cada grupo de resultados só aparece para quem pode abrir aquela tela, e só com dados das praças da pessoa. A busca não mostra telefone, e-mail nem documento (LGPD).

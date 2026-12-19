@@ -15,7 +15,7 @@ describe("Menu por permissão", () => {
 
   it("usa as permissões, não o código do perfil: perfil personalizado com pessoas:ver vê Equipe", () => {
     renderizar(<Layout />, { sessao: sessaoFicticia("ESCALA_BC", ["manifesto:ver", "pessoas:ver"]) });
-    expect(rotulosMenu()).toEqual(["Listas de passageiros", "Rastreamento", "Transfer", "Escala de guias", "Listagem de reservas", "Guias e equipe"]);
+    expect(rotulosMenu()).toEqual(["Listas de passageiros", "Rastreamento", "Transfer", "Escala de guias", "Listagem de reservas", "Guias e colaboradores"]);
   });
 
   it("admin vê todos os itens", () => {
@@ -23,7 +23,7 @@ describe("Menu por permissão", () => {
     expect(todas.filter((i) => !i.planejado).map((i) => i.rotulo)).toEqual([
       "Listas de passageiros", "Rastreamento", "Transfer", "Meu transfer", "Escala de guias", "Rastreio do motorista",
       "Listagem de reservas", "Orçamentos", "Grupos fechados", "Orçamento com rota", "Minhas comissões", "Conversas", "Importar reservas",
-      "Passeios e pontos", "Guias e equipe",
+      "Passeios e pontos", "Guias e colaboradores",
       "Financeiro", "Frota", "Marketing",
       "Gestores de IA", "Biblioteca", "Documentos da empresa",
       "Integrações", "Praças", "Usuários", "Perfis de acesso", "Auditoria", "Meu perfil",

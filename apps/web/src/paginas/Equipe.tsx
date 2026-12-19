@@ -379,7 +379,7 @@ export function Equipe() {
     <div className="pagina">
       <div className="pagina__cabecalho">
         <div>
-          <h1>Equipe</h1>
+          <h1>Guias e colaboradores</h1>
           <p className="pagina__descricao">Guias, motoristas, colaboradores e parceiros. Quem estiver aqui pode ser escalado nas saídas.</p>
         </div>
         {podeEditar && (

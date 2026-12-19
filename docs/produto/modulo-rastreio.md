@@ -10,7 +10,7 @@ Ver o ônibus no mapa e avisar o passageiro quando ele estiver chegando ao ponto
 5. **Encerrar** pelo motorista (ou pela supervisão); sessões esquecidas abertas de dias anteriores são encerradas pela rotina de limpeza.
 
 ## Como ligar o motorista ao acesso dele
-Em **Guias e equipe**, edite o motorista e escolha o **acesso do motorista** (usuário com perfil que tenha `rastreio:transmitir`). A ligação (`pessoas.usuarioId`) é de um usuário para uma pessoa, só com usuários das praças de quem edita, e é auditada com o valor anterior. Sem essa ligação o motorista não vê saída nenhuma na tela dele. API: `GET /api/pessoas/usuarios-disponiveis` e `usuarioId` em `POST/PATCH /api/pessoas`.
+Em **Guias e colaboradores**, edite o motorista e escolha o **acesso do motorista** (usuário com perfil que tenha `rastreio:transmitir`). A ligação (`pessoas.usuarioId`) é de um usuário para uma pessoa, só com usuários das praças de quem edita, e é auditada com o valor anterior. Sem essa ligação o motorista não vê saída nenhuma na tela dele. API: `GET /api/pessoas/usuarios-disponiveis` e `usuarioId` em `POST/PATCH /api/pessoas`.
 
 ## Permissões e escopo
 - `rastreio:transmitir` (nova): motorista. **ADMIN** recebe pelo código. Perfil **MOTORISTA** recebe pela migração (SQL abaixo).

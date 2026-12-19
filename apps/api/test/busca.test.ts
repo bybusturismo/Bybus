@@ -34,7 +34,7 @@ describe("busca geral do topo (16/11/2026)", () => {
     expect(JSON.stringify(reservas)).not.toMatch(/\+55|@/);
 
     const equipe = await buscar(sup, "fictícia ana");
-    expect(equipe).toContainEqual(expect.objectContaining({ grupo: "Guias e equipe", titulo: "Guia Fictícia Ana" }));
+    expect(equipe).toContainEqual(expect.objectContaining({ grupo: "Guias e colaboradores", titulo: "Guia Fictícia Ana" }));
     expect(await buscar(sup, "Busca Azul")).toContainEqual(expect.objectContaining({ grupo: "Grupos fechados", titulo: "Escola Fictícia Busca Azul" }));
 
     // Outra praça não vê o grupo de Florianópolis.
@@ -43,7 +43,7 @@ describe("busca geral do topo (16/11/2026)", () => {
     // O guia não tem acesso a grupos nem ao cadastro da equipe.
     const guia = await logado("guia@bybus.test");
     const doGuia = await buscar(guia, "Fictícia");
-    expect(doGuia.some((r) => r.grupo === "Grupos fechados" || r.grupo === "Guias e equipe")).toBe(false);
+    expect(doGuia.some((r) => r.grupo === "Grupos fechados" || r.grupo === "Guias e colaboradores")).toBe(false);
 
     expect((await sup.req("GET", "/api/busca?q=a")).statusCode).toBe(400);
     expect((await new Cliente(app).req("GET", "/api/busca?q=DEMO")).statusCode).toBe(401);

@@ -12,7 +12,7 @@
   2. **Modelos aprovados**: fora da janela de 24 h só saem modelos (`packages/core/src/whatsappMeta.ts`: prévia, confirmação, rastreio,
      lista da equipe). Cada mensagem da fila guarda o modelo (`mensagens.modelo`); dentro da janela vai o texto livre. Envio para aprovação
      pela tela Integrações. Voucher, NPS e pedido de avaliação ainda **sem modelo** (só saem dentro da janela) — próximos modelos.
-  3. **Sem grupos**: a lista das 21h vai à guia e ao motorista, um a um (cadastro em Guias e equipe, com telefone); fora da janela, o modelo
+  3. **Sem grupos**: a lista das 21h vai à guia e ao motorista, um a um (cadastro em Guias e colaboradores, com telefone); fora da janela, o modelo
      leva o link da lista no sistema (login obrigatório).
   4. **Aviso público** `/api/webhooks/whatsapp` (mensagens dos clientes e status de entrega), protegido pela assinatura HMAC do segredo do app
      e pela palavra de verificação; só aceita o número configurado; nada de texto ou telefone em registros.
