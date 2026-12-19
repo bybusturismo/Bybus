@@ -204,3 +204,13 @@
 .fin-sem-comprovante label {
   cursor: pointer;
 }
+
+/* Folha de pagamento (19/12/2026) */
+.folha-grupo { border: 1px solid var(--cor-borda); border-radius: var(--raio, 6px); padding: var(--esp-2) var(--esp-3); margin: var(--esp-3) 0; }
+.folha-grupo legend { font-weight: 600; padding: 0 var(--esp-1); }
+.folha-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: var(--esp-2) var(--esp-3); }
+.folha-resumo { margin-top: var(--esp-3); }
+.folha-tabela th, .folha-tabela td { white-space: nowrap; }
+.folha-tabela thead th.folha-col--desconto { color: var(--cor-perigo, #b42318); }
+.folha-tabela thead th.folha-col--encargo { color: var(--cor-texto-fraco, #666); }
+.folha-tabela .acoes-linha { display: flex; gap: var(--esp-1); }

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 // Referências às tabelas de outros módulos ficam em funções (`() => unidades.id`) para não depender da ordem de carga.
-import { unidades, usuarios } from "../schema.js";
+import { pessoas, unidades, usuarios } from "../schema.js";
 
 const agora = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 /** Dinheiro: sempre centavos inteiros (bigint como number: seguro até 2^53). */
@@ -280,3 +280,23 @@ export const finLancamentoAnexos = pgTable("fin_lancamento_anexos", {
   enviadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
   criadoEm: agora(),
 }, (t) => [index("fin_lancamento_anexos_lanc_idx").on(t.lancamentoId)]);
+
+/**
+ * Folha de pagamento (Financeiro → Folha de pagamento, dono 19/12/2026): uma linha por colaborador e mês.
+ * `valores`: centavos por campo (CAMPOS_FOLHA do core: salário, anuênio, … , INSS, FGTS, sinistros). Só quem tem folha:ver.
+ */
+export const folhaPagamento = pgTable("folha_pagamento", {
+  id: uuid().primaryKey().defaultRandom(),
+  /** Mês de competência "AAAA-MM". */
+  competencia: text().notNull(),
+  pessoaId: uuid().notNull().references(() => pessoas.id),
+  funcao: text(),
+  valores: jsonb().$type<Record<string, number>>().notNull().default({}),
+  observacao: text(),
+  criadoEm: agora(),
+  atualizadoEm: agora(),
+  atualizadoPor: uuid().references(() => usuarios.id, { onDelete: "set null" }),
+}, (t) => [
+  uniqueIndex("folha_competencia_pessoa_uq").on(t.competencia, t.pessoaId),
+  index("folha_competencia_idx").on(t.competencia),
+]);

@@ -55,3 +55,4 @@ export * from "./instagram/conversas.js";
 export * from "./marketing/engajamento.js";
 export * from "./marketing/relatorio.js";
 export * from "./marketing/avaliacoesOnline.js";
+export * from "./folha/folha.js";

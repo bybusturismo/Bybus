@@ -37,6 +37,8 @@ export const PERMISSOES = [
   "ia:gestores",
   "financeiro:ver",
   "financeiro:gerenciar",
+  "folha:ver",
+  "folha:gerenciar",
   "whatsapp:ver",
   "whatsapp:responder",
   "transfer:gerenciar",

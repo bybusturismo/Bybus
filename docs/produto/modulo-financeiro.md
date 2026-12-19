@@ -165,3 +165,12 @@ Pedido do dono: um campo com a identificação do PIX para pagar a conta.
 - **Filtro Documentos** (em Filtros): sem comprovante (só a pagar), com documentos anexados, sem nenhum documento. API: `documentos=SEM_COMPROVANTE|COM|SEM`; a lista devolve `qtdSemComprovante` e `qtdComDocumentos`.
 - **Busca** também acha pelo nome do arquivo anexado (ex.: "DAS", "nota 1234").
 - **Baixar documentos do mês (ZIP):** botão acima da lista, com o mesmo recorte da tela (mês, praça, filtros). Uma pasta por mês; nome do arquivo = vencimento, descrição, tipo e nome original. Limite de 400 arquivos e 150 MB (acima disso pede período menor). Auditado (`FIN_DOCUMENTOS_BAIXADOS`, só quantidades). ZIP gerado no servidor sem pacote novo (`servicos/zip.ts`, conferido com leitor independente). API: `GET /api/financeiro/lancamentos/documentos.zip?tipo=…&de=…&ate=…`.
+
+## Folha de pagamento (19/12/2026)
+Pedido do dono: aba "Funcionários — descritivo da folha de pagamento" com mês/ano (filtro), nome, função, salário, anuênio, prêmio, feriado, horas extras, adicional de horas extras, adicional noturno, comissão, ajuda de custo, vale-alimentação, vale-transporte, descontos, imposto de renda, vale, empréstimo pessoal, empréstimo consignado, INSS, FGTS, sinistros e total. Decisões do dono (sugestões aceitas):
+- **Onde:** Financeiro → aba **Folha de pagamento** (`/financeiro/folha`).
+- **Quem vê:** permissões novas `folha:ver` e `folha:gerenciar` (exigem MFA). Quem só tem `financeiro:ver` **não** vê salários; o administrador tem tudo.
+- **Total:** duas colunas — **líquido** = proventos (salário … vale-transporte) − descontos (descontos, IR, vale, empréstimos, INSS, sinistros); **custo para a empresa** = proventos + FGTS. A confirmar com o contador: INSS patronal e outros encargos não estão na lista do dono.
+- **Colaboradores:** escolhidos do cadastro Guias e colaboradores (função sugerida pelo papel, editável). **Copiar do mês anterior** traz os colaboradores ativos com os valores fixos (salário, anuênio, vales, consignado); os variáveis começam zerados.
+- Exportar planilha (CSV, uma linha por colaborador e total). Tabela `folha_pagamento` (uma linha por mês e pessoa, valores em centavos em `valores`). A auditoria registra quem incluiu/editou/excluiu, **sem os valores**.
+- Ainda não gera contas a pagar no Financeiro (a decidir com o dono).

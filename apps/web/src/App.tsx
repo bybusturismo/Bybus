@@ -43,6 +43,7 @@ import { PendenciasPlanilha } from "./paginas/financeiro/Pendencias";
 import { DocumentosEmpresa } from "./paginas/DocumentosEmpresa";
 import { Dre } from "./paginas/financeiro/Dre";
 import { Revenda } from "./paginas/financeiro/Revenda";
+import { Folha } from "./paginas/financeiro/Folha";
 import { ContasCategorias } from "./paginas/financeiro/ContasCategorias";
 import { Extrato } from "./paginas/financeiro/Extrato";
 import { Financeiro } from "./paginas/financeiro/Financeiro";
@@ -301,6 +302,14 @@ export function Rotas() {
           <Route path="contas" element={<ContasCategorias />} />
           <Route path="caixa" element={<Caixa />} />
           <Route path="revenda" element={<Revenda />} />
+          <Route
+            path="folha"
+            element={
+              <Exige permissao="folha:ver">
+                <Folha />
+              </Exige>
+            }
+          />
           <Route path="planilha" element={<ImportarPlanilha />} />
           <Route path="pendencias" element={<PendenciasPlanilha />} />
           <Route path="dre" element={<Dre />} />

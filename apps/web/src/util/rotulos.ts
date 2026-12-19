@@ -27,7 +27,7 @@ export const AREAS_PERMISSAO: Array<{ area: string; prefixos: string[] }> = [
   { area: "Marketing", prefixos: ["marketing", "afiliado"] },
   { area: "Biblioteca", prefixos: ["biblioteca"] },
   { area: "Inteligência artificial", prefixos: ["ia"] },
-  { area: "Financeiro", prefixos: ["financeiro"] },
+  { area: "Financeiro", prefixos: ["financeiro", "folha"] },
   { area: "Conversas (WhatsApp e Instagram)", prefixos: ["whatsapp"] },
   { area: "Transfer", prefixos: ["transfer"] },
   { area: "Documentos da empresa", prefixos: ["documentos"] },

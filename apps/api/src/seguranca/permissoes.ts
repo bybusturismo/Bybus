@@ -32,6 +32,8 @@ export const CATALOGO_PERMISSOES = {
   "ia:gestores": "Ver os gestores de IA, rodar a avaliação e aprovar ou descartar ações sugeridas",
   "financeiro:ver": "Ver o financeiro (contas a pagar e a receber, extratos, DRE)",
   "financeiro:gerenciar": "Lançar, baixar, importar extratos e conciliar no financeiro",
+  "folha:ver": "Ver a folha de pagamento (salários e descontos dos colaboradores)",
+  "folha:gerenciar": "Lançar e editar a folha de pagamento",
   "whatsapp:ver": "Conversas (WhatsApp e Instagram): ver mensagens, comentários e contatos dos clientes",
   "whatsapp:responder": "Conversas (WhatsApp e Instagram): responder mensagens e comentários, etiquetar, atribuir e editar respostas prontas",
   "transfer:gerenciar": "Montar e ajustar o transfer do dia (ordem de busca, horários, van, motorista, taxa) e configurar os bairros",
@@ -55,6 +57,8 @@ export const PERMISSOES_SENSIVEIS: readonly Permissao[] = [
   "ia:gestores",
   "financeiro:ver",
   "financeiro:gerenciar",
+  "folha:ver",
+  "folha:gerenciar",
   "documentos:ver",
   "documentos:gerenciar",
 ];
