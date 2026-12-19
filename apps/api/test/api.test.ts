@@ -234,7 +234,7 @@ describe("importação", () => {
     expect((await c.req("POST", "/api/importacoes/bokun-email", { emails: [{ assunto: "Cancelled booking", corpo: email("VIA-555000111") }], confirmar: true })).json().resumo.CANCELAR).toBe(1);
   });
 
-  it("importa CSV da Paytour, detecta espelho de OTA e aponta duplicata", async () => {
+  it("importa CSV da Paytour; o espelho de OTA com o código da Viator é ligado à reserva do e-mail (não duplica)", async () => {
     const c = await logado("atendente@bybus.test");
     await c.req("POST", "/api/importacoes/bokun-email", { emails: [{ assunto: "New booking", corpo: email("VIA-555000222", "1 Senior") }], confirmar: true });
     const csv = [
@@ -246,12 +246,13 @@ describe("importação", () => {
     ].join("\n");
     const r = await c.req("POST", "/api/importacoes/paytour-csv", { conteudo: csv, confirmar: true });
     expect(r.statusCode).toBe(200);
-    expect(r.json().resumo).toMatchObject({ CRIAR: 2, IGNORAR: 1 });
+    // 19/12/2026: a cópia da Viator lançada na Paytour (9002, cita VIA-555000222) é ligada à reserva do e-mail.
+    expect(r.json().resumo).toMatchObject({ CRIAR: 1, IGNORAR: 2 });
 
     const saidas = await primeiraSaida(c);
     const s24 = saidas.find((s) => s.data === "2026-10-24")!;
     const m = (await c.req("GET", `/api/saidas/${s24.id}/manifesto`)).json().manifesto;
-    expect(m.alertas.map((a: { codigo: string }) => a.codigo)).toContain("POSSIVEL_DUPLICATA");
+    expect(m.alertas.map((a: { codigo: string }) => a.codigo)).not.toContain("POSSIVEL_DUPLICATA");
     const villa = m.blocos.find((b: { ponto: { nome: string } | null }) => b.ponto?.nome === "Villa Romana Shopping");
     const nomes = villa.linhas.map((l: { passageiro: { nome: string } }) => l.passageiro.nome);
     // Fora da produção os nomes são anonimizados (LGPD); a família continua junta no mesmo ponto.

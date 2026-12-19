@@ -1,5 +1,5 @@
-import { and, asc, eq, like, or, sql } from "drizzle-orm";
-import { anonimizarReserva, type ReservaImportada, type VendaImportada } from "@bybus/core";
+import { and, asc, eq, inArray, like, ne, or, sql } from "drizzle-orm";
+import { anonimizarReserva, mesmoTitular, type ReservaImportada, type VendaImportada } from "@bybus/core";
 import type { Db } from "../db/cliente.js";
 import { passageiros, passeios, pontosEmbarque, reservas, saidas, vendas } from "../db/schema.js";
 import type { Cofre } from "../seguranca/cripto.js";
@@ -104,11 +104,31 @@ export async function importarReservas(
       if (textoDoCanal && !ponto) avisos.push(opcoes.anonimizar ? "Ponto de embarque informado não reconhecido — definir manualmente." : `Ponto de embarque "${textoDoCanal}" não reconhecido — definir manualmente.`);
       if (!textoDoCanal && !ponto) avisos.push("Sem ponto de embarque — contatar o cliente no dia anterior.");
 
-      const existente = await acharExistente(tx, item, passeio.id);
+      const achado = await acharExistente(tx, item, passeio.id);
+      const existente = achado?.reserva;
       if (existente) {
         const [s] = await tx.select({ passeioId: saidas.passeioId }).from(saidas).where(eq(saidas.id, existente.saidaId));
         if (!todosPasseios.some((p) => p.id === s?.passeioId)) {
           previa.push({ ...base, pontoEmbarque: null, acao: "IGNORAR", avisos: [...avisos, "Reserva não pode ser importada por este usuário."] });
+          continue;
+        }
+      }
+
+      // Esta reserva já está na lista por outro caminho (ex.: o e-mail da Viator e a cópia lançada à mão na Paytour):
+      // vale a que entrou primeiro. Do segundo caminho só vale o cancelamento.
+      if (achado?.vinculada && existente) {
+        const cancelar = item.cancelada && existente.status !== "CANCELADA";
+        previa.push({ ...base, pontoEmbarque: ponto?.nome ?? null, acao: cancelar ? "CANCELAR" : "IGNORAR", avisos: [...avisos, "Mesma reserva já está na lista (veio por outro caminho): não duplicada."] });
+        if (cancelar && opcoes.confirmar) await tx.update(reservas).set({ status: "CANCELADA", atualizadoEm: new Date() }).where(eq(reservas.id, existente.id));
+        continue;
+      }
+      if (!existente && !item.cancelada) {
+        const gemea = await acharGemea(tx, item, passeio.id);
+        if (gemea) {
+          previa.push({ ...base, pontoEmbarque: ponto?.nome ?? null, acao: "IGNORAR", avisos: [...avisos, "Mesma reserva já está na lista (veio por outro caminho): não duplicada."] });
+          if (opcoes.confirmar) {
+            await tx.update(reservas).set({ referencias: [...new Set([...gemea.referencias, item.codigoExterno, ...item.referencias])], atualizadoEm: new Date() }).where(eq(reservas.id, gemea.id));
+          }
           continue;
         }
       }
@@ -120,11 +140,6 @@ export async function importarReservas(
         acao = "IGNORAR";
         avisos.push("Reserva cancelada no sistema, mas ativa no canal — conferir.");
       } else acao = existente ? "ATUALIZAR" : "CRIAR";
-
-      if (acao === "ATUALIZAR" && existente) {
-        const qtd = (await tx.select({ id: passageiros.id }).from(passageiros).where(eq(passageiros.reservaId, existente.id))).length;
-        if (qtd !== item.passageiros.length) avisos.push(`Quantidade mudou no canal (${qtd} → ${item.passageiros.length}). Ajuste os passageiros manualmente.`);
-      }
 
       if (acao === "ATUALIZAR" && existente) {
         const [atual] = await tx.select({ data: saidas.data }).from(saidas).where(eq(saidas.id, existente.saidaId));
@@ -141,11 +156,25 @@ export async function importarReservas(
         // Data (ou passeio) mudou no canal: a reserva vai para a saída certa.
         const [atual] = await tx.select({ data: saidas.data, passeioId: saidas.passeioId }).from(saidas).where(eq(saidas.id, existente!.saidaId));
         const mudouSaida = atual && (atual.data !== item.data || atual.passeioId !== passeio.id);
+        // Edições feitas no canal (ex.: nome do titular, telefone, observação na Paytour) chegam à lista; o que só foi
+        // ajustado no sistema, e não mudou no canal desde a última leitura, fica como está.
+        const antes = (existente!.ultimoCanal ?? null) as RetratoCanal | null;
+        const agora = retratoCanal(item);
+        const mudou = (k: keyof RetratoCanal) => !antes || JSON.stringify(antes[k]) !== JSON.stringify(agora[k]);
+        const contato = {
+          contatoNome: mudou("contatoNome") && agora.contatoNome ? agora.contatoNome : existente!.contatoNome,
+          contatoTelefone: mudou("contatoTelefone") && agora.contatoTelefone ? agora.contatoTelefone : existente!.contatoTelefone ?? item.contatoTelefone,
+          contatoEmail: mudou("contatoEmail") && agora.contatoEmail ? agora.contatoEmail : existente!.contatoEmail ?? item.contatoEmail,
+          // Sem leitura anterior guardada, a observação do canal só entra se a reserva não tiver nenhuma.
+          observacoes: antes ? (mudou("observacoes") ? agora.observacoes : existente!.observacoes) : existente!.observacoes || agora.observacoes,
+          ultimoCanal: agora,
+        };
+        const avisosPax = await sincronizarPassageiros(tx, cofre, existente!.id, antes, item);
+        if (avisosPax.length) previa[previa.length - 1]!.avisos.push(...avisosPax);
         await tx.update(reservas).set({
+          ...contato,
           ...(mudouSaida ? { saidaId: (await obterSaida(tx, passeio, item.data)).id, conferencia: "PENDENTE" as const } : {}),
           codigoExterno: item.codigoExterno,
-          contatoTelefone: existente!.contatoTelefone ?? item.contatoTelefone,
-          contatoEmail: existente!.contatoEmail ?? item.contatoEmail,
           // O canal mudou o ponto (ex.: o cliente passou para o transfer): a reserva acompanha. Se o canal repete o mesmo
           // ponto, vale o que está no sistema (ajuste manual ou do link de embarque).
           ...(ponto && ponto.id !== existente!.pontoCanalId && (existente!.pontoCanalId !== null || !existente!.informadoPeloClienteEm) ? { pontoEmbarqueId: ponto.id, pontoCanalId: ponto.id } : { pontoEmbarqueId: existente!.pontoEmbarqueId ?? ponto?.id ?? null }),
@@ -191,6 +220,7 @@ export async function importarReservas(
         vendaId: item.venda ? await gravarVenda(tx, item.venda, vendasGravadas) : null,
         valorCentavos: item.valorCentavos ?? null,
         descontoCentavos: item.descontoCentavos ?? 0,
+        ultimoCanal: retratoCanal(item),
       }).returning();
       if (item.passageiros.length) {
         await tx.insert(passageiros).values(
@@ -239,7 +269,15 @@ async function obterSaida(tx: Db, passeio: { id: string; capacidadePadrao: numbe
  * 2. Paytour com código antigo do mesmo pedido e item (PAYTOUR-<id> ou PAYTOUR-<id>-<data>-<n>) no mesmo passeio e data;
  * 3. mesmo canal e mesma origem do código, com uma referência em comum (ex.: Decolar com ID de compra num e-mail e só o PAM em outro).
  */
-async function acharExistente(tx: Db, item: ReservaImportada, passeioId: string) {
+async function acharExistente(tx: Db, item: ReservaImportada, passeioId: string): Promise<{ reserva: typeof reservas.$inferSelect; vinculada: boolean } | undefined> {
+  const r = await acharPeloCodigo(tx, item, passeioId);
+  if (r) return { reserva: r, vinculada: false };
+  // Código já guardado como referência de outra reserva (ligada antes por acharGemea): é a mesma reserva, vinda por outro caminho.
+  const [ligada] = await tx.select().from(reservas).where(sql`${item.codigoExterno} = any(${reservas.referencias})`);
+  return ligada ? { reserva: ligada, vinculada: true } : undefined;
+}
+
+async function acharPeloCodigo(tx: Db, item: ReservaImportada, passeioId: string) {
   const mesmoCodigo = item.codigoExterno.startsWith("PAYTOUR-")
     ? eq(reservas.codigoExterno, item.codigoExterno)
     : and(eq(reservas.canal, item.canal), eq(reservas.codigoExterno, item.codigoExterno));
@@ -261,4 +299,83 @@ async function acharExistente(tx: Db, item: ReservaImportada, passeioId: string)
     if (porReferencia) return porReferencia;
   }
   return undefined;
+}
+
+/** O que o canal informou de contato, observação e passageiros (comparado na leitura seguinte). */
+interface RetratoCanal {
+  contatoNome: string;
+  contatoTelefone: string | null;
+  contatoEmail: string | null;
+  observacoes: string | null;
+  passageiros: Array<{ nome: string; categoria: string }>;
+}
+function retratoCanal(item: ReservaImportada): RetratoCanal {
+  return {
+    contatoNome: item.contatoNome, contatoTelefone: item.contatoTelefone ?? null, contatoEmail: item.contatoEmail ?? null, observacoes: item.observacoes ?? null,
+    passageiros: item.passageiros.map((p) => ({ nome: p.nome, categoria: p.categoria })),
+  };
+}
+
+/**
+ * Leva para a reserva as mudanças de passageiros feitas no canal (19/12/2026, dono: "editamos na Paytour e a lista não atualiza").
+ * Compara com a última leitura: nome/categoria que mudou no canal é trocado; passageiro a mais entra; passageiro a menos sai
+ * (só quem ainda não embarcou). O que a equipe ou o cliente (link de embarque) preencheu e o canal não mexeu fica.
+ * Sem leitura anterior (reservas de antes desta versão): troca só nomes que o canal informa e acrescenta quem falta; não tira ninguém.
+ */
+async function sincronizarPassageiros(tx: Db, cofre: Cofre, reservaId: string, antes: RetratoCanal | null, item: ReservaImportada): Promise<string[]> {
+  const canal = item.passageiros;
+  const antesP = antes?.passageiros ?? null;
+  if (antesP && JSON.stringify(antesP) === JSON.stringify(canal.map((p) => ({ nome: p.nome, categoria: p.categoria })))) return [];
+  const atuais = await tx.select({ id: passageiros.id, nome: passageiros.nome, categoria: passageiros.categoria, embarque: passageiros.embarque })
+    .from(passageiros).where(eq(passageiros.reservaId, reservaId)).orderBy(asc(passageiros.seq));
+  const avisos: string[] = [];
+  for (let i = 0; i < Math.min(atuais.length, canal.length); i++) {
+    const c = canal[i]!, a = atuais[i]!, ant = antesP?.[i];
+    const muda: { nome?: string; categoria?: typeof c.categoria } = {};
+    if (c.nome && c.nome !== a.nome && ant?.nome !== c.nome) muda.nome = c.nome;
+    if (c.categoria !== a.categoria && (antesP ? ant?.categoria !== c.categoria : true)) muda.categoria = c.categoria;
+    if (muda.nome !== undefined || muda.categoria !== undefined) await tx.update(passageiros).set(muda).where(eq(passageiros.id, a.id));
+  }
+  const base = antesP ? antesP.length : atuais.length;
+  const diferenca = canal.length - base;
+  if (diferenca > 0) {
+    const novos = canal.slice(Math.max(atuais.length, canal.length - diferenca));
+    if (novos.length) {
+      await tx.insert(passageiros).values(novos.map((p) => ({ reservaId, nome: p.nome, categoria: p.categoria, voucher: p.voucher ?? null, ...camposDocumento(cofre, p.documentoTipo, p.documento) })));
+    }
+  } else if (diferenca < 0 && antesP) {
+    // Do fim para o começo, só quem ainda não embarcou nem foi marcado como não compareceu.
+    const sairiam = atuais.slice(Math.max(0, atuais.length + diferenca));
+    const podem = sairiam.filter((p) => p.embarque === "PENDENTE").map((p) => p.id);
+    if (podem.length) await tx.delete(passageiros).where(inArray(passageiros.id, podem));
+    if (podem.length < sairiam.length) avisos.push(`O canal tirou ${-diferenca} passageiro(s), mas ${sairiam.length - podem.length} já tem embarque marcado: confira a reserva.`);
+  }
+  return avisos;
+}
+
+/**
+ * Mesma reserva de OTA chegando pelo segundo caminho (19/12/2026): o e-mail da Bókun (Viator) e a cópia que a equipe lança à mão
+ * na Paytour (afiliado "TripAdvisor interno", sem o código VIA-). Só liga quando é inequívoco: mesma saída, mesmo canal de origem,
+ * um caminho de cada (código da Paytour × código do canal), um código em comum OU o mesmo titular com a mesma quantidade de pessoas,
+ * e um único candidato. Homônimos em dúvida continuam aparecendo como "possível duplicidade" na lista, para a equipe decidir.
+ */
+async function acharGemea(tx: Db, item: ReservaImportada, passeioId: string) {
+  if (item.canal === "PAYTOUR" || item.canal === "BALCAO" || item.canal === "OUTRO") return undefined;
+  const daPaytour = item.codigoExterno.startsWith("PAYTOUR-");
+  const candidatas = (await tx.select({ r: reservas }).from(reservas).innerJoin(saidas, eq(saidas.id, reservas.saidaId))
+    .where(and(eq(saidas.passeioId, passeioId), eq(saidas.data, item.data), ne(reservas.status, "CANCELADA"),
+      or(eq(reservas.canal, item.canal), eq(reservas.canalOrigem, item.canal)))))
+    .map((x) => x.r)
+    .filter((r) => !!r.codigoExterno && r.codigoExterno.startsWith("PAYTOUR-") !== daPaytour);
+  const codigos = new Set([item.codigoExterno, ...item.referencias].map((c) => c.toUpperCase()));
+  const porCodigo = candidatas.filter((r) => [r.codigoExterno ?? "", ...r.referencias].some((c) => codigos.has(c.toUpperCase())));
+  if (porCodigo.length === 1) return porCodigo[0];
+  if (porCodigo.length > 1) return undefined;
+  const mesmos = [];
+  for (const r of candidatas) {
+    if (!mesmoTitular(r.contatoNome, item.contatoNome)) continue;
+    const qtd = (await tx.select({ id: passageiros.id }).from(passageiros).where(eq(passageiros.reservaId, r.id))).length;
+    if (qtd === item.passageiros.length) mesmos.push(r);
+  }
+  return mesmos.length === 1 ? mesmos[0] : undefined;
 }

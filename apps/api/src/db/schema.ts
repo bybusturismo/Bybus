@@ -287,6 +287,11 @@ export const reservas = pgTable("reservas", {
   /** Link de embarque: só o hash SHA-256 do token fica no banco. */
   tokenEmbarqueHash: text().unique(),
   tokenEmbarqueExpiraEm: timestamp({ withTimezone: true }),
+  /**
+   * Como o canal (Paytour, e-mail) mandou a reserva da última vez: contato, observação e passageiros (19/12/2026).
+   * Na sincronização seguinte, só o que MUDOU no canal é levado para a reserva; ajuste feito no sistema e não mexido no canal fica.
+   */
+  ultimoCanal: jsonb(),
   criadoEm: agora(),
   atualizadoEm: agora(),
 }, (t) => [

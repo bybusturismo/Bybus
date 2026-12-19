@@ -470,6 +470,13 @@
       "when": 1797266323786,
       "tag": "0066_facebook",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797689522654,
+      "tag": "0067_reservas_ultimo_canal",
+      "breakpoints": true
     }
   ]
 }

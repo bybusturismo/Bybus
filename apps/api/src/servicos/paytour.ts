@@ -62,6 +62,9 @@ const CHAVE = "paytour";
 /** Margem de segurança: relê os últimos minutos (a importação é idempotente, então não duplica). */
 const MARGEM_MS = 10 * 60_000;
 const MAX_PAGINAS = 200;
+/** Revisão de hora em hora: relê os pedidos criados nestes últimos dias (os passeios futuros quase sempre estão aqui). */
+const DIAS_REVISAO = 180;
+const REVISAO_A_CADA_MS = 60 * 60_000;
 let sincronizando = false;
 
 interface PaginaPedidos {
@@ -86,7 +89,7 @@ export function paytourConfigurada(config: Config): config is Config & { PAYTOUR
  * nas saídas. `desde` (AAAA-MM-DD) força reler a partir de uma data (ex.: depois de cadastrar um passeio).
  */
 export async function sincronizarPaytour(
-  db: Db, cofre: Cofre, config: Config, cliente: ClientePaytour, opcoes: { desde?: string; agora?: Date } = {},
+  db: Db, cofre: Cofre, config: Config, cliente: ClientePaytour, opcoes: { desde?: string; agora?: Date; revisao?: boolean } = {},
 ): Promise<ResultadoSincronizacao> {
   const agora = opcoes.agora ?? new Date();
   const estado = await lerEstadoIntegracao(db, CHAVE);
@@ -105,12 +108,15 @@ export async function sincronizarPaytour(
     const pedidos: PedidoPaytour[] = [];
     let completo = false;
     for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
-      const r = await cliente.get<PaginaPedidos>("/pedidos", {
-        page: pagina, perPage: 100, includeItems: 1, includeObs: 1, includeLogsStatus: 0,
-        // A documentação marca os filtros de criação como obrigatórios: janela larga para não restringir.
-        createdAtMin: dataHoraPaytour(new Date(agora.getTime() - 3 * 365 * 86_400_000)), createdAtMax: ate,
-        updatedAtMin: de, updatedAtMax: ate,
-      });
+      const r = await cliente.get<PaginaPedidos>("/pedidos", opcoes.revisao
+        // Revisão: todos os pedidos dos últimos meses, sem filtro de alteração (nem toda edição na Paytour muda a data de alteração do pedido).
+        ? { page: pagina, perPage: 100, includeItems: 1, includeObs: 1, includeLogsStatus: 0, createdAtMin: dataHoraPaytour(new Date(agora.getTime() - DIAS_REVISAO * 86_400_000)), createdAtMax: ate }
+        : {
+          page: pagina, perPage: 100, includeItems: 1, includeObs: 1, includeLogsStatus: 0,
+          // A documentação marca os filtros de criação como obrigatórios: janela larga para não restringir.
+          createdAtMin: dataHoraPaytour(new Date(agora.getTime() - 3 * 365 * 86_400_000)), createdAtMax: ate,
+          updatedAtMin: de, updatedAtMax: ate,
+        });
       pedidos.push(...(r.itens ?? []));
       if (!r.itens?.length || pagina >= (r.info?.total_paginas ?? 1)) {
         completo = true;
@@ -119,17 +125,24 @@ export async function sincronizarPaytour(
     }
 
     const afiliados = await carregarAfiliados(cliente);
-    const reservas = pedidos.flatMap((p) => pedidoPaytourParaReservas(p, afiliados));
+    const ontem = dataHoraPaytour(new Date(agora.getTime() - 86_400_000)).slice(0, 10);
+    // Na revisão só interessam os passeios de ontem em diante (o histórico não muda a lista do dia).
+    const reservas = pedidos.flatMap((p) => pedidoPaytourParaReservas(p, afiliados)).filter((r) => !opcoes.revisao || r.data >= ontem);
     const { previa, resumo } = reservas.length
       ? await importarReservas(db, cofre, reservas, { confirmar: true, origem: "PAYTOUR_API", usuario: USUARIO_INTEGRACAO, anonimizar: deveAnonimizar(config) })
       : { previa: [], resumo: { CRIAR: 0, ATUALIZAR: 0, CANCELAR: 0, IGNORAR: 0 } };
 
-    await anotarProdutosDesconhecidos(db, previa);
+    // A revisão relê os mesmos pedidos toda hora: não conta de novo os produtos desconhecidos.
+    if (!opcoes.revisao) await anotarProdutosDesconhecidos(db, previa);
     // Afiliados que aparecem nas vendas ganham cadastro no sistema (comissões e pagamento quinzenal, 13/11/2026).
     await sincronizarAfiliadosPaytour(db, afiliados);
     // Parceiros (agências, ex.: Inzama Travel) também entram nas comissões (17/11/2026).
     await sincronizarParceirosPaytour(db, await carregarParceiros(cliente));
     const resultado = { de, ate, pedidos: pedidos.length, resumo, completo };
+    if (opcoes.revisao) {
+      await auditar(db, null, "REVISAO_PAYTOUR", { tipo: "importacao" }, { pedidos: pedidos.length, ...resumo, completo });
+      return { ...resultado, previa };
+    }
     // Janela maior que o limite de páginas: o cursor não avança (a próxima rodada relê a janela; a importação é idempotente).
     await gravarEstado(db, completo
       ? { cursor: agora.toISOString(), ultimoResultado: resultado, ultimoErro: null }
@@ -196,12 +209,19 @@ export function agendarPaytour(db: Db, cofre: Cofre, config: Config, log: { erro
   if (!paytourConfigurada(config) || config.PAYTOUR_SINCRONIZAR_MINUTOS === 0) return () => {};
   const cliente = new ClientePaytour({ url: config.PAYTOUR_URL, appKey: config.PAYTOUR_APP_KEY, appSecret: config.PAYTOUR_APP_SECRET });
   let rodando = false;
+  let ultimaRevisao = 0;
   const rodar = async () => {
     if (rodando) return;
     rodando = true;
     try {
       const r = await sincronizarPaytour(db, cofre, config, cliente);
       log.info({ pedidos: r.pedidos, resumo: r.resumo }, "Paytour sincronizada");
+      // De hora em hora, relê os pedidos com passeio de ontem em diante: pega edições que a Paytour não marca como alteração.
+      if (Date.now() - ultimaRevisao >= REVISAO_A_CADA_MS) {
+        ultimaRevisao = Date.now();
+        const v = await sincronizarPaytour(db, cofre, config, cliente, { revisao: true });
+        log.info({ pedidos: v.pedidos, resumo: v.resumo }, "Paytour revisada");
+      }
     } catch (e) {
       log.error({ erro: e instanceof Error ? e.message : e }, "Falha ao sincronizar a Paytour");
     } finally {

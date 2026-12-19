@@ -24,6 +24,12 @@ function normalizarNome(nome: string): string {
     .join(" ");
 }
 
+/** Mesmo titular com nomes escritos de jeitos diferentes ("Wilson, Carla" × "carla wilson"). Nome vazio nunca casa. */
+export function mesmoTitular(a: string, b: string): boolean {
+  const x = normalizarNome(a);
+  return x.length > 0 && x === normalizarNome(b);
+}
+
 function assinaturaCategorias(c: Categoria[]): string {
   return [...c].sort().join(",");
 }
