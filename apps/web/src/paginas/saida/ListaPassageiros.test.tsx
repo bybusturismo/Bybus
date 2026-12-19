@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Alerta, BlocoManifesto } from "../../api/tipos";
-import { BlocoPassageiros, ordenarAlertas, PainelAlertas, ResumoCobranca } from "./ListaPassageiros";
+import { BlocoCanceladas, BlocoPassageiros, ordenarAlertas, PainelAlertas, ResumoCobranca } from "./ListaPassageiros";
 
 const linha = (numero: number, nome: string, extra: Partial<BlocoManifesto["linhas"][number]> = {}): BlocoManifesto["linhas"][number] => ({
   numero,
@@ -42,6 +42,26 @@ describe("Lista de passageiros", () => {
     const ocultas = container.querySelectorAll("tr.oculto-na-tela");
     expect(ocultas).toHaveLength(1);
     expect(ocultas[0]).toHaveTextContent("Ana Exemplo");
+  });
+
+  it("reservas canceladas continuam aparecendo, marcadas como canceladas", () => {
+    const l = linha(1, "Carla Exemplo");
+    render(
+      <BlocoCanceladas
+        linhas={[{ reservaId: l.reservaId, canal: l.canal, codigoExterno: l.codigoExterno, contatoNome: l.contatoNome, contatoTelefone: null, pontoNome: "Villa Romana Shopping", passageiro: l.passageiro }]}
+        filtro=""
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Reservas canceladas" })).toBeInTheDocument();
+    const tabela = screen.getByRole("table");
+    expect(tabela).toHaveTextContent("Carla Exemplo");
+    expect(tabela).toHaveTextContent("Reserva cancelada");
+    expect(tabela).toHaveTextContent("Villa Romana Shopping");
+  });
+
+  it("sem canceladas, o bloco não aparece", () => {
+    const { container } = render(<BlocoCanceladas linhas={[]} filtro="" />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("alertas críticos primeiro", () => {

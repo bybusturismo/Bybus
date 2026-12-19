@@ -1,7 +1,7 @@
 import { EscolherVeiculo } from "../../componentes/EscolherVeiculo";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, mensagemDeErro, qs } from "../../api/cliente";
-import type { Alerta, BlocoManifesto, LinhaManifesto, Pessoa, RespostaManifesto, Saida, StatusSaida } from "../../api/tipos";
+import type { Alerta, BlocoManifesto, LinhaCancelada, LinhaManifesto, Pessoa, RespostaManifesto, Saida, StatusSaida } from "../../api/tipos";
 import { Aviso, Vazio } from "../../componentes/Estados";
 import { Icone } from "../../componentes/Icone";
 import { Confirmar, Modal } from "../../componentes/Modal";
@@ -134,6 +134,57 @@ export function BlocoPassageiros({ bloco, filtro, transfer }: { bloco: BlocoMani
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Passageiros de reservas canceladas (ex.: canceladas na Paytour): continuam visíveis, sem número e fora das contagens. */
+export function BlocoCanceladas({ linhas, filtro }: { linhas: LinhaCancelada[]; filtro: string }) {
+  if (linhas.length === 0) return null;
+  const f = normalizarBusca(filtro.trim());
+  const visivel = (l: LinhaCancelada) =>
+    !f || normalizarBusca(l.passageiro.nome).includes(f) || normalizarBusca(l.contatoNome).includes(f) || normalizarBusca(l.codigoExterno).includes(f);
+  const nenhum = f && !linhas.some(visivel);
+  return (
+    <section className={`bloco bloco--canceladas${nenhum ? " oculto-na-tela" : ""}`} aria-labelledby="bloco-canceladas">
+      <header className="bloco__cabecalho">
+        <h2 id="bloco-canceladas" className="bloco__titulo">
+          Reservas canceladas
+        </h2>
+        <p className="bloco__endereco">Não embarcam e não entram na contagem. Ficam aqui para a equipe saber quem cancelou.</p>
+        <span className="bloco__contagem">{linhas.length} pax</span>
+      </header>
+      <div className="tabela-rolagem">
+        <table className="tabela tabela--manifesto">
+          <thead>
+            <tr>
+              <th scope="col" className="col-pax">Passageiro</th>
+              <th scope="col" className="col-cat">Categoria</th>
+              <th scope="col">Ponto</th>
+              <th scope="col" className="col-tel">Telefone</th>
+              <th scope="col" className="col-canal">Canal</th>
+              <th scope="col">Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((l) => (
+              <tr key={l.passageiro.id} className={`linha-cancelada${visivel(l) ? "" : " oculto-na-tela"}`}>
+                <td>
+                  <s>{l.passageiro.nome.trim() ? l.passageiro.nome : "(a informar)"}</s>
+                  {l.codigoExterno && <span className="texto-fraco mono"> {l.codigoExterno}</span>}
+                </td>
+                <td>{ROTULO_CATEGORIA[l.passageiro.categoria]}</td>
+                <td>{l.pontoNome ?? <span className="texto-fraco">—</span>}</td>
+                <td className="sem-quebra">{l.contatoTelefone ?? <span className="texto-fraco">—</span>}</td>
+                <td>{ROTULO_CANAL[l.canal]}</td>
+                <td>
+                  <span className="etiqueta etiqueta--perigo">Reserva cancelada</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -494,6 +545,7 @@ export function ListaPassageiros() {
       ) : (
         manifesto.blocos.map((b) => <BlocoPassageiros key={b.ponto?.id ?? "a-definir"} bloco={b} filtro={filtro} transfer={dados.transfer} />)
       )}
+      <BlocoCanceladas linhas={manifesto.canceladas ?? []} filtro={filtro} />
 
       <footer className="rodape-impressao so-impressao">
         <div className="rodape-impressao__campo">

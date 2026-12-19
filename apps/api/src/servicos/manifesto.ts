@@ -105,5 +105,11 @@ export function manifestoCsv(m: Manifesto): string {
       ]);
     }
   }
+  for (const l of m.canceladas) {
+    linhas.push([
+      "—", "", l.pontoNome ?? "", l.passageiro.nome || "(a informar)", l.passageiro.categoria, l.passageiro.documentoTipo ?? "", l.passageiro.documento ?? "",
+      l.contatoTelefone ?? "", l.canal, "RESERVA CANCELADA",
+    ]);
+  }
   return "﻿" + linhas.map((l) => l.map(esc).join(";")).join("\r\n") + "\r\n";
 }

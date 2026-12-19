@@ -1013,6 +1013,15 @@
   color: var(--cor-atencao);
   text-transform: uppercase;
 }
+.bloco--canceladas .bloco__cabecalho {
+  border-left: 8px solid var(--cor-perigo);
+}
+.bloco--canceladas .bloco__titulo {
+  color: var(--cor-perigo);
+}
+.linha-cancelada td {
+  color: var(--cor-texto-fraco);
+}
 .bloco .tabela-rolagem {
   border-radius: 0 0 var(--raio) var(--raio);
 }

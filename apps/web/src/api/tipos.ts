@@ -261,8 +261,19 @@ export interface Totais {
   noShow: number;
 }
 
+export interface LinhaCancelada {
+  reservaId: string;
+  canal: Canal;
+  codigoExterno: string | null;
+  contatoNome: string;
+  contatoTelefone: string | null;
+  pontoNome: string | null;
+  passageiro: PassageiroManifesto;
+}
+
 export interface Manifesto {
   blocos: BlocoManifesto[];
+  canceladas: LinhaCancelada[];
   totais: Totais;
   alertas: Alerta[];
 }

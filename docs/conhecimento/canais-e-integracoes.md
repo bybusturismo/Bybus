@@ -109,3 +109,9 @@ Integração pela **API oficial da Meta**, "Instagram API com Instagram Login" (
   pode vender pelo sistema.
 - Decisões do dono (13/11/2026): o **valor da comissão vem da Paytour** (a porcentagem de cada afiliado continua configurada lá);
   cliente que **não compareceu** ao passeio **não gera comissão**.
+
+### Reservas canceladas na lista de passageiros (19/12/2026)
+Pedido da dona: quando uma reserva é cancelada (na Paytour ou no sistema), os passageiros não somem mais da lista.
+Eles saem dos blocos de embarque, da numeração, das contagens e dos alertas, e aparecem no fim da lista, no bloco
+**"Reservas canceladas"**, com o nome riscado e a etiqueta "Reserva cancelada" (também na impressão e no arquivo do
+Excel, com "RESERVA CANCELADA" na coluna Pagamento). O texto da lista enviado ao grupo e o fechamento não mudam.

@@ -559,7 +559,7 @@ export function Reservas() {
           mensagem={
             <p>
               Reserva de <strong>{dialogo.reserva.contatoNome}</strong> ({dialogo.reserva.passageiros.length} passageiro(s)).
-              {dialogo.status === "CANCELADA" && " Os passageiros saem da lista de embarque. Se a reserva veio de uma OTA, cancele também no canal."}
+              {dialogo.status === "CANCELADA" && " Os passageiros saem da contagem e da lista de embarque e passam a aparecer no fim da lista de passageiros como "Reserva cancelada". Se a reserva veio de uma OTA, cancele também no canal."}
             </p>
           }
         />

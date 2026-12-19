@@ -60,9 +60,12 @@ describe("ordem de embarque", () => {
     expect(m.blocos.map((b) => b.ponto?.nome)).toEqual(["Villa Romana Shopping", "Catedral Metropolitana — Praça XV de Novembro"]);
   });
 
-  it("ignora reservas canceladas", () => {
+  it("reservas canceladas ficam fora dos blocos e das contagens, mas aparecem em 'canceladas'", () => {
     const m = montarManifesto(pontos, [reserva("r1", "A", id("Villa"), 12), reserva("r2", "B", id("Villa"), 5, { status: "CANCELADA" })]);
     expect(m.totais.passageiros).toBe(12);
+    expect(m.blocos.flatMap((b) => b.linhas).every((l) => l.reservaId === "r1")).toBe(true);
+    expect(m.canceladas).toHaveLength(5);
+    expect(m.canceladas[0]).toMatchObject({ reservaId: "r2", contatoNome: "B", pontoNome: "Villa Romana Shopping" });
   });
 });
 

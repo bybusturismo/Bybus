@@ -69,8 +69,22 @@ export interface Totais {
   noShow: number;
 }
 
+/** Passageiro de reserva cancelada: continua visível na lista (sem número, fora das contagens e dos alertas). */
+export interface LinhaCancelada {
+  reservaId: string;
+  canal: ReservaManifesto["canal"];
+  codigoExterno: string | null;
+  contatoNome: string;
+  contatoTelefone: string | null;
+  /** Nome do ponto de embarque que a reserva tinha (nulo = sem ponto). */
+  pontoNome: string | null;
+  passageiro: PassageiroManifesto;
+}
+
 export interface Manifesto {
   blocos: BlocoManifesto[];
+  /** Reservas canceladas (ex.: canceladas na Paytour), para a equipe saber quem não vem. */
+  canceladas: LinhaCancelada[];
   totais: Totais;
   alertas: Alerta[];
 }
@@ -81,7 +95,8 @@ const ehPagante = (c: Categoria) => c !== "COLO" && c !== "CORTESIA";
 /**
  * Monta a lista de passageiros em ordem de embarque:
  * 1) horário do ponto; 2) sequência oficial no empate; 3) nome do titular (família junta);
- * 4) bloco "A DEFINIR" no fim. Reservas canceladas não entram.
+ * 4) bloco "A DEFINIR" no fim. Reservas canceladas não entram nos blocos nem nas contagens:
+ * vão para `canceladas`, mostradas à parte como "reserva cancelada".
  */
 export function montarManifesto(
   pontos: PontoEmbarque[],
@@ -140,9 +155,27 @@ export function montarManifesto(
     vistas.add(l.reservaId);
   }
 
+  const canceladas: LinhaCancelada[] = reservas
+    .filter((r) => r.status === "CANCELADA")
+    .sort((a, b) => a.contatoNome.localeCompare(b.contatoNome, "pt-BR", { sensitivity: "base" }) || a.id.localeCompare(b.id))
+    .flatMap((reserva) =>
+      reserva.passageiros.map((passageiro) => {
+        const pontoId = passageiro.pontoEmbarqueId ?? reserva.pontoEmbarqueId ?? null;
+        return {
+          reservaId: reserva.id,
+          canal: reserva.canal,
+          codigoExterno: reserva.codigoExterno ?? null,
+          contatoNome: reserva.contatoNome,
+          contatoTelefone: reserva.contatoTelefone ?? null,
+          pontoNome: (pontoId && porId.get(pontoId)?.nome) || null,
+          passageiro,
+        };
+      }),
+    );
+
   const totais = calcularTotais(itens.map((i) => i.passageiro));
   const alertas = gerarAlertas(itens, totais, regras, duplicatas);
-  return { blocos, totais, alertas };
+  return { blocos, canceladas, totais, alertas };
 }
 
 export function calcularTotais(passageiros: PassageiroManifesto[]): Totais {
